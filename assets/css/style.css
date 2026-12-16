@@ -153,3 +153,126 @@ body {
   }
 
 }
+
+
+/* ==========================================
+   ChatG9 - Autenticación
+   ========================================== */
+
+.auth-screen {
+  max-width: 460px;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 5px;
+  margin: 28px 0 24px;
+  background: #F3EFF9;
+  border-radius: 12px;
+}
+
+.auth-tabs button {
+  flex: 1;
+  padding: 12px 8px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.auth-tabs button.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 2px 8px rgba(40, 20, 70, 0.08);
+}
+
+/* FORMULARIO */
+
+#auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#auth-form input {
+  width: 100%;
+  min-height: 49px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  outline: none;
+  background: #FCFBFE;
+  color: var(--text);
+  font-size: 14px;
+  transition: 0.2s ease;
+}
+
+#auth-form input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(121, 82, 199, 0.12);
+}
+
+#auth-form input::placeholder {
+  color: #A39CAB;
+}
+
+/* BOTÓN PRINCIPAL */
+
+#auth-submit,
+#logout-button {
+  min-height: 49px;
+  margin-top: 8px;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 11px;
+  background: var(--primary);
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+#auth-submit:hover,
+#logout-button:hover {
+  background: var(--primary-dark);
+  transform: translateY(-1px);
+}
+
+#auth-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}
+
+/* MENSAJES */
+
+#auth-message {
+  min-height: 22px;
+  margin-top: 15px;
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* MÓVILES */
+
+@media (max-width: 600px) {
+  .auth-screen {
+    padding: 35px 22px;
+  }
+
+  .auth-tabs button {
+    font-size: 13px;
+  }
+
+  #auth-form input {
+    min-height: 47px;
+  }
+}
+
