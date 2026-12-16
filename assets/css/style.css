@@ -1,0 +1,29 @@
+
+/* =================================
+   ChatG9 - Estilos principales
+   ================================= */
+
+:root {
+  --primary: #7952C7;
+  --primary-soft: #A78BDA;
+  --background: #F3F0FA;
+  --surface: #FFFFFF;
+  --text: #24212B;
+  --text-muted: #77717F;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: var(--background);
+  color: var(--text);
+}
+
+#app {
+  min-height: 100vh;
+}
