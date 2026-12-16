@@ -140,13 +140,16 @@ async function handleAuth(event) {
       }
 
       if (displayName.length < 1 || displayName.length > 40) {
-        throw new Error("El nombre visible debe tener entre 1 y 40 caracteres.");
+        throw new Error(
+          "El nombre visible debe tener entre 1 y 40 caracteres."
+        );
       }
 
       const { data, error } = await supabaseClient.auth.signUp({
         email,
         password,
         options: {
+          emailRedirectTo: "https://gammyg9g.github.io/ChatG9/",
           data: {
             username,
             display_name: displayName
@@ -238,7 +241,10 @@ function renderSignedInScreen(user) {
   );
 }
 
-// Evitar insertar texto del usuario como HTML.
+// ==========================================
+// PROTECCIÓN DE TEXTO HTML
+// ==========================================
+
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, character => ({
     "&": "&amp;",
