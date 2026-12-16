@@ -5,7 +5,7 @@
 
 const SUPABASE_URL = "https://nyyjhskkivkfirjtylgr.supabase.co";
 
-const SUPABASE_KEY = "PEGA_AQUI_TU_PUBLISHABLE_KEY";
+const SUPABASE_KEY = "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGakS";
 
 // Crear conexión
 const supabaseClient = window.supabase.createClient(
@@ -31,12 +31,9 @@ async function checkSupabaseConnection() {
       <section class="welcome-screen">
         <h2>Bienvenido a ChatG9</h2>
         <p>Conecta. Conversa. Comparte.</p>
-        <p id="connection-status">Conectando con el servidor...</p>
+        <p id="connection-status">Conexión con Supabase establecida.</p>
       </section>
     `;
-
-    document.getElementById("connection-status").textContent =
-      "Conexión con Supabase establecida.";
 
   } catch (error) {
     console.error("Error de conexión:", error);
