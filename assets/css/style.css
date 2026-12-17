@@ -35,6 +35,7 @@ html,
 body {
   width: 100%;
   height: 100%;
+  min-height: 0;
   margin: 0;
   overflow: hidden;
 }
@@ -62,7 +63,7 @@ button:disabled {
 
 #app {
   width: 100%;
-  height: 100vh;
+  height: 100%;
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
@@ -83,7 +84,7 @@ button:disabled {
   justify-content: space-between;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
+  flex: 0 0 72px;
 }
 
 #app-header h1 {
@@ -161,14 +162,16 @@ button:disabled {
    ========================================== */
 
 #app-content {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .chat-app-content {
   flex: 1 1 0;
   height: 0;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   padding: 26px 5%;
@@ -306,6 +309,7 @@ button:disabled {
 .messenger-layout {
   width: 100%;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: 355px minmax(0, 1fr);
@@ -335,7 +339,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   padding: 23px 20px 18px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .eyebrow {
@@ -382,7 +386,7 @@ button:disabled {
   border-radius: 10px;
   background: var(--background);
   color: var(--text-muted);
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .search-box > span {
@@ -407,7 +411,7 @@ button:disabled {
   display: flex;
   gap: 8px;
   padding: 0 17px 15px;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .filter-button {
@@ -437,6 +441,7 @@ button:disabled {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
 }
 
 .conversation-item {
@@ -581,7 +586,7 @@ button:disabled {
   gap: 10px;
   padding: 15px 17px;
   border-top: 1px solid var(--border);
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .current-user-avatar {
@@ -832,6 +837,7 @@ button:disabled {
 
 .chat-messages {
   flex: 1 1 0;
+  height: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -903,6 +909,7 @@ button:disabled {
 .message-row {
   width: 100%;
   display: flex;
+  flex: 0 0 auto;
 }
 
 .own-message {
@@ -961,7 +968,7 @@ button:disabled {
   padding: 15px 18px;
   border-top: 1px solid var(--border);
   background: var(--surface);
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .chat-composer textarea {
@@ -1177,8 +1184,6 @@ textarea:focus-visible {
     gap: 9px;
   }
 
-  /* Indicador Realtime visible también en móviles */
-
   .header-status {
     display: flex;
     align-items: center;
@@ -1199,15 +1204,18 @@ textarea:focus-visible {
   }
 
   #app-content.chat-app-content {
+    flex: 1 1 0;
     height: 0;
     min-height: 0;
     padding: 12px;
   }
 
   .messenger-layout {
+    width: 100%;
     height: 100%;
     min-height: 0;
     display: block;
+    overflow: hidden;
   }
 
   .conversation-sidebar {
@@ -1237,8 +1245,6 @@ textarea:focus-visible {
     display: none;
   }
 
-  /* Cuando se abre un chat, se muestra la conversación. */
-
   body.chat-view-open .conversation-sidebar {
     display: none;
   }
@@ -1250,12 +1256,15 @@ textarea:focus-visible {
   }
 
   .chat-window {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
     border-radius: 13px;
   }
 
   .chat-window-header {
     min-height: 65px;
-    flex-basis: 65px;
+    flex: 0 0 65px;
     gap: 10px;
     padding: 9px 12px;
   }
@@ -1275,6 +1284,9 @@ textarea:focus-visible {
   }
 
   .chat-messages {
+    flex: 1 1 0;
+    height: 0;
+    min-height: 0;
     gap: 10px;
     padding: 15px 11px;
   }
