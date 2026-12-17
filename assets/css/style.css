@@ -923,22 +923,31 @@ button:disabled {
 .message-bubble {
   max-width: min(75%, 520px);
   padding: 11px 14px 8px;
-  border: 1px solid var(--border);
-  border-radius: 15px 15px 15px 4px;
-  background: var(--surface);
-  box-shadow: 0 2px 7px rgba(40, 30, 55, .035);
+  border: 2px solid #D5C3EE;
+  border-radius: 16px 16px 16px 5px;
+  background: #F3ECFC;
+  color: #594078;
+  box-shadow: 0 2px 7px rgba(91, 62, 130, .07);
   overflow-wrap: anywhere;
 }
 
+.received-message .message-bubble {
+  background: #F3ECFC;
+  border-color: #D5C3EE;
+  color: #594078;
+}
+
 .own-message .message-bubble {
-  border-color: transparent;
-  border-radius: 15px 15px 4px 15px;
-  background: var(--primary);
-  color: white;
+  border: 2px solid #B99ADD;
+  border-radius: 16px 16px 5px 16px;
+  background: #DCC8F5;
+  color: #49315F;
+  box-shadow: 0 2px 7px rgba(91, 62, 130, .09);
 }
 
 .message-bubble p {
   margin: 0;
+  color: inherit;
   font-size: 14px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -948,13 +957,17 @@ button:disabled {
 .message-bubble time {
   display: block;
   margin-top: 6px;
-  color: var(--text-muted);
+  color: #806E98;
   font-size: 10px;
   text-align: right;
 }
 
+.received-message .message-bubble time {
+  color: #806E98;
+}
+
 .own-message .message-bubble time {
-  color: rgba(255, 255, 255, .75);
+  color: #765B91;
 }
 
 /* ==========================================
@@ -1378,72 +1391,79 @@ textarea:focus-visible {
   }
 }
 
-
 /* ==========================================
-   22. NUEVO ESTILO DE MENSAJES Y SELECCIÓN
+   22. SELECCIÓN MÚLTIPLE DE CONVERSACIONES
    ========================================== */
 
-/* Colores de los globos recibidos */
-.received-message .message-bubble {
-  background: #F3ECFC;
-  border: 2px solid #D5C3EE;
-  color: #49365F;
-  border-radius: 16px 16px 16px 5px;
-  box-shadow: 0 2px 7px rgba(91, 62, 130, .07);
+#conversation-selection-toolbar {
+  background: #EEE7FA;
+  border: 1px solid #D5C3EE;
+  border-radius: 13px;
+  color: #49315F;
+  box-shadow: 0 3px 12px rgba(91, 62, 130, .07);
 }
 
-/* Colores de los globos enviados */
-.own-message .message-bubble {
-  background: #DCC8F5;
-  border: 2px solid #B99ADD;
-  color: #39264F;
-  border-radius: 16px 16px 5px 16px;
-  box-shadow: 0 2px 7px rgba(91, 62, 130, .09);
+#conversation-selection-toolbar button {
+  border-radius: 9px;
 }
 
-/* Hora de mensajes recibidos */
-.received-message .message-bubble time {
-  color: #796B8A;
+#cancel-conversation-selection {
+  color: #6240A8;
 }
 
-/* Hora de mensajes enviados */
-.own-message .message-bubble time {
-  color: #6F5889;
+#delete-selected-conversations {
+  background: #7952C7;
+  border: 1px solid #6240A8;
+  color: white;
 }
 
-/* Barra de selección de mensajes */
+/* ==========================================
+   23. SELECCIÓN MÚLTIPLE DE MENSAJES
+   ========================================== */
+
 #message-selection-toolbar {
   background: #EEE7FA !important;
   border: 1px solid #D5C3EE;
   border-radius: 13px;
-  color: #49365F !important;
+  color: #49315F !important;
   box-shadow: 0 3px 12px rgba(91, 62, 130, .07);
 }
 
-/* Botón de cancelar selección */
 #cancel-message-selection {
   color: #6240A8 !important;
 }
 
-/* Botón de eliminar seleccionados */
 #delete-selected-messages {
   background: #7952C7 !important;
   border: 1px solid #6240A8;
   border-radius: 9px;
+  color: white;
 }
 
-/* Mensajes seleccionados */
+#delete-selected-messages:disabled {
+  opacity: .5;
+}
+
 #chat-messages .message-row.message-selected {
   outline: 2px solid #7952C7 !important;
   outline-offset: 2px !important;
   border-radius: 12px;
 }
 
-/* Ajustes para móviles */
+/* ==========================================
+   24. AJUSTES DE SELECCIÓN EN MÓVILES
+   ========================================== */
+
 @media (max-width: 650px) {
-  #message-selection-toolbar {
+  #message-selection-toolbar,
+  #conversation-selection-toolbar {
     gap: 8px;
-    padding: 10px !important;
+    padding: 10px;
     margin: 8px 0;
+  }
+
+  #message-selection-toolbar button,
+  #conversation-selection-toolbar button {
+    font-size: 12px;
   }
 }
