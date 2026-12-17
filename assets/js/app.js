@@ -1,4 +1,3 @@
-
 // ==========================================
 // ChatG9 - Aplicación principal
 // ==========================================
@@ -38,6 +37,11 @@ let conversationLoadRequest = 0;
 let sendingMessage = false;
 
 let realtimeStatusTimer = null;
+
+// Respaldo automático para actualizar el chat.
+let activeChatPollingTimer = null;
+let checkingLatestMessage = false;
+let lastRenderedMessageId = null;
 
 // ==========================================
 // 2. AUTENTICACIÓN
@@ -307,6 +311,8 @@ async function saveUserProfile(user) {
 async function renderSignedInScreen(user) {
   currentUser = user;
   activeConversation = null;
+
+  stopActiveChatPolling();
 
   const app = document.getElementById("app");
 
@@ -1161,7 +1167,10 @@ function renderConversationList() {
 async function openConversation(conversation) {
   if (!conversation || !currentUser) return;
 
+  stopActiveChatPolling();
+
   activeConversation = conversation;
+  lastRenderedMessageId = null;
 
   messageLoadRequest++;
 
@@ -1256,6 +1265,14 @@ async function openConversation(conversation) {
   });
 
   await loadConversationMessages();
+
+  // Inicia la comprobación automática de mensajes nuevos.
+  if (
+    activeConversation &&
+    activeConversation.id === conversation.id
+  ) {
+    startActiveChatPolling();
+  }
 }
 
 // ==========================================
@@ -1263,7 +1280,10 @@ async function openConversation(conversation) {
 // ==========================================
 
 function closeConversation() {
+  stopActiveChatPolling();
+
   activeConversation = null;
+  lastRenderedMessageId = null;
 
   messageLoadRequest++;
 
@@ -1287,14 +1307,14 @@ function closeConversation() {
 // ==========================================
 
 async function loadConversationMessages() {
-  if (!activeConversation) return;
+  if (!activeConversation) return false;
 
   const conversationId = activeConversation.id;
   const requestNumber = ++messageLoadRequest;
 
   const container = document.getElementById("chat-messages");
 
-  if (!container) return;
+  if (!container) return false;
 
   try {
     const { data, error } = await supabaseClient.rpc(
@@ -1312,11 +1332,13 @@ async function loadConversationMessages() {
       requestNumber !== messageLoadRequest ||
       !activeConversation ||
       activeConversation.id !== conversationId
-    ) return;
+    ) return false;
 
     const messages = (data || []).slice().reverse();
 
     renderMessages(messages);
+
+    return true;
 
   } catch (error) {
     console.error("Error cargando mensajes:", error);
@@ -1338,6 +1360,8 @@ async function loadConversationMessages() {
         .getElementById("retry-messages")
         ?.addEventListener("click", loadConversationMessages);
     }
+
+    return false;
   }
 }
 
@@ -1345,12 +1369,27 @@ async function loadConversationMessages() {
 // 13. MOSTRAR MENSAJES
 // ==========================================
 
+function getMessageFingerprint(message) {
+  if (!message) return null;
+
+  return message.id ||
+    (
+      String(message.created_at || "") +
+      "|" +
+      String(message.sender_id || "") +
+      "|" +
+      String(message.content || "")
+    );
+}
+
 function renderMessages(messages) {
   const container = document.getElementById("chat-messages");
 
   if (!container) return;
 
   if (!messages || messages.length === 0) {
+    lastRenderedMessageId = null;
+
     container.innerHTML = `
       <div class="chat-empty">
         <div class="empty-icon">✉</div>
@@ -1361,6 +1400,11 @@ function renderMessages(messages) {
 
     return;
   }
+
+  const latestMessage = messages[messages.length - 1];
+
+  lastRenderedMessageId =
+    getMessageFingerprint(latestMessage);
 
   container.innerHTML = messages.map(message => {
     const ownMessage = message.sender_id === currentUser.id;
@@ -1459,7 +1503,7 @@ async function handleSendMessage(event) {
 
     status.textContent = "Enviado";
 
-    loadConversationMessages();
+    await loadConversationMessages();
     loadConversations({ silent: true });
 
     input.focus();
@@ -1571,7 +1615,7 @@ function subscribeToGlobalUpdates() {
         schema: "public",
         table: "messages"
       },
-      payload => {
+      async payload => {
         console.log(
           "ChatG9 recibió un evento de mensaje:",
           payload
@@ -1594,7 +1638,7 @@ function subscribeToGlobalUpdates() {
             "El mensaje pertenece a la conversación abierta."
           );
 
-          loadConversationMessages();
+          await loadConversationMessages();
         }
 
         loadConversations({ silent: true });
@@ -1630,6 +1674,97 @@ function subscribeToGlobalUpdates() {
     });
 }
 
+// ==========================================
+// 17. RESPALDO AUTOMÁTICO DE ACTUALIZACIÓN
+// ==========================================
+
+function startActiveChatPolling() {
+  stopActiveChatPolling();
+
+  if (!activeConversation || !currentUser) return;
+
+  console.log(
+    "Comprobación automática de mensajes activada."
+  );
+
+  // Comprueba si hay mensajes nuevos cada 4 segundos.
+  activeChatPollingTimer = setInterval(() => {
+    checkForLatestMessage();
+  }, 4000);
+}
+
+function stopActiveChatPolling() {
+  if (activeChatPollingTimer) {
+    clearInterval(activeChatPollingTimer);
+    activeChatPollingTimer = null;
+  }
+
+  checkingLatestMessage = false;
+}
+
+async function checkForLatestMessage() {
+  if (!activeConversation || !currentUser) return;
+  if (checkingLatestMessage) return;
+
+  const conversationId = activeConversation.id;
+
+  checkingLatestMessage = true;
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "get_conversation_messages",
+      {
+        p_conversation_id: conversationId,
+        p_limit: 1,
+        p_before: null
+      }
+    );
+
+    if (error) throw error;
+
+    // Puede que el usuario haya cambiado de conversación
+    // mientras se realizaba la consulta.
+    if (
+      !activeConversation ||
+      activeConversation.id !== conversationId
+    ) {
+      return;
+    }
+
+    const latestMessage = data?.[0] || null;
+
+    const latestFingerprint =
+      getMessageFingerprint(latestMessage);
+
+    // Si el último mensaje es diferente, actualizamos
+    // todo el historial de la conversación abierta.
+    if (latestFingerprint !== lastRenderedMessageId) {
+      console.log(
+        "ChatG9 detectó un mensaje nuevo mediante la comprobación automática."
+      );
+
+      showRealtimeEvent();
+
+      await loadConversationMessages();
+
+      loadConversations({ silent: true });
+    }
+
+  } catch (error) {
+    console.error(
+      "Error en la comprobación automática de mensajes:",
+      error
+    );
+
+  } finally {
+    checkingLatestMessage = false;
+  }
+}
+
+// ==========================================
+// 18. ELIMINAR SUSCRIPCIÓN REALTIME
+// ==========================================
+
 function removeRealtimeSubscription() {
   if (realtimeStatusTimer) {
     clearTimeout(realtimeStatusTimer);
@@ -1643,7 +1778,7 @@ function removeRealtimeSubscription() {
 }
 
 // ==========================================
-// 17. FILTROS Y BÚSQUEDA
+// 19. FILTROS Y BÚSQUEDA
 // ==========================================
 
 function setConversationFilter(filter) {
@@ -1666,7 +1801,7 @@ function handleConversationSearch(event) {
 }
 
 // ==========================================
-// 18. FECHAS E INICIALES
+// 20. FECHAS E INICIALES
 // ==========================================
 
 function getInitial(value) {
@@ -1727,7 +1862,7 @@ function formatMessageTime(value) {
 }
 
 // ==========================================
-// 19. MENÚ DE CUENTA Y AVISOS
+// 21. MENÚ DE CUENTA Y AVISOS
 // ==========================================
 
 function toggleAccountMenu() {
@@ -1752,10 +1887,11 @@ function showNewChatNotice() {
 }
 
 // ==========================================
-// 20. CERRAR SESIÓN
+// 22. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
+  stopActiveChatPolling();
   removeRealtimeSubscription();
 
   const { error } = await supabaseClient.auth.signOut();
@@ -1773,6 +1909,7 @@ async function handleLogout() {
   allConversations = [];
   activeConversation = null;
   selectedUserId = null;
+  lastRenderedMessageId = null;
 
   messageLoadRequest++;
   conversationLoadRequest++;
@@ -1783,7 +1920,7 @@ async function handleLogout() {
 }
 
 // ==========================================
-// 21. PROTEGER TEXTO HTML
+// 23. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
@@ -1801,7 +1938,7 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 22. INICIAR APLICACIÓN
+// 24. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
@@ -1843,7 +1980,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 23. EJECUTAR
+// 25. EJECUTAR
 // ==========================================
 
 document.addEventListener(
