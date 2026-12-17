@@ -1,3 +1,4 @@
+
 // ==========================================
 // ChatG9 - Aplicación principal
 // ==========================================
@@ -38,10 +39,14 @@ let sendingMessage = false;
 
 let realtimeStatusTimer = null;
 
-// Respaldo automático para actualizar el chat.
 let activeChatPollingTimer = null;
 let checkingLatestMessage = false;
 let lastRenderedMessageId = null;
+
+// Mensajes sin leer.
+let unreadCounts = {};
+let totalUnreadCount = 0;
+let unreadLoadRequest = 0;
 
 // ==========================================
 // 2. AUTENTICACIÓN
@@ -311,6 +316,8 @@ async function saveUserProfile(user) {
 async function renderSignedInScreen(user) {
   currentUser = user;
   activeConversation = null;
+  unreadCounts = {};
+  totalUnreadCount = 0;
 
   stopActiveChatPolling();
 
@@ -333,6 +340,14 @@ async function renderSignedInScreen(user) {
       </a>
 
       <div class="header-actions">
+
+        <span
+          id="global-unread-badge"
+          class="global-unread-badge"
+          hidden
+          aria-label="Mensajes sin leer">
+          0
+        </span>
 
         <span
           class="header-status"
@@ -646,6 +661,22 @@ async function renderSignedInScreen(user) {
   document
     .getElementById("conversation-list")
     .addEventListener("click", event => {
+      const actionButton = event.target.closest(
+        "[data-conversation-action]"
+      );
+
+      if (actionButton) {
+        event.stopPropagation();
+
+        if (actionButton.dataset.conversationAction === "hide") {
+          hideConversationForMe(
+            actionButton.dataset.conversationId
+          );
+        }
+
+        return;
+      }
+
       const clickedItem = event.target.closest(
         "[data-conversation-id]"
       );
@@ -664,6 +695,7 @@ async function renderSignedInScreen(user) {
   subscribeToGlobalUpdates();
 
   await loadConversations();
+  await loadUnreadCounts();
 }
 
 // ==========================================
@@ -988,6 +1020,10 @@ async function loadConversations(options = {}) {
 
     renderConversationList();
 
+    if (options.refreshUnread !== false) {
+      await loadUnreadCounts();
+    }
+
   } catch (error) {
     console.error("Error cargando conversaciones:", error);
 
@@ -1041,7 +1077,89 @@ async function resolveAvatarUrl(avatarUrl) {
 }
 
 // ==========================================
-// 9. DIBUJAR LISTA DE CONVERSACIONES
+// 9. MENSAJES SIN LEER
+// ==========================================
+
+async function loadUnreadCounts() {
+  if (!currentUser) return;
+
+  const requestNumber = ++unreadLoadRequest;
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "get_unread_counts"
+    );
+
+    if (error) throw error;
+
+    if (
+      requestNumber !== unreadLoadRequest ||
+      !currentUser
+    ) return;
+
+    const counts = {};
+    let total = 0;
+
+    (data || []).forEach(item => {
+      const count = Number(item.unread_count || 0);
+
+      if (count > 0) {
+        counts[item.conversation_id] = count;
+        total += count;
+      }
+    });
+
+    unreadCounts = counts;
+    totalUnreadCount = total;
+
+    renderUnreadIndicators();
+
+  } catch (error) {
+    console.error(
+      "Error cargando mensajes sin leer:",
+      error
+    );
+  }
+}
+
+function renderUnreadIndicators() {
+  const badge = document.getElementById("global-unread-badge");
+
+  if (badge) {
+    badge.textContent =
+      totalUnreadCount > 99 ? "99+" : String(totalUnreadCount);
+
+    badge.hidden = totalUnreadCount <= 0;
+  }
+
+  renderConversationList();
+}
+
+async function markConversationRead(conversationId) {
+  if (!currentUser || !conversationId) return;
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "mark_conversation_read",
+      {
+        p_conversation_id: conversationId
+      }
+    );
+
+    if (error) throw error;
+
+    await loadUnreadCounts();
+
+  } catch (error) {
+    console.error(
+      "Error marcando conversación como leída:",
+      error
+    );
+  }
+}
+
+// ==========================================
+// 10. DIBUJAR LISTA DE CONVERSACIONES
 // ==========================================
 
 function renderConversationList() {
@@ -1128,6 +1246,8 @@ function renderConversationList() {
     const selected =
       activeConversation?.id === conversation.id ? "active" : "";
 
+    const unread = unreadCounts[conversation.id] || 0;
+
     return `
       <article
         class="conversation-item ${selected}"
@@ -1152,8 +1272,30 @@ function renderConversationList() {
                 ? "Grupo · " + preview
                 : preview
             )}</span>
+
+            ${
+              unread > 0
+                ? `
+                  <span
+                    class="conversation-unread-badge"
+                    aria-label="${unread} mensajes sin leer">
+                    ${unread > 99 ? "99+" : unread}
+                  </span>
+                `
+                : ""
+            }
           </div>
         </div>
+
+        <button
+          type="button"
+          class="conversation-action-button"
+          data-conversation-action="hide"
+          data-conversation-id="${escapeHTML(conversation.id)}"
+          aria-label="Eliminar conversación de mi lista"
+          title="Eliminar de mi lista">
+          ⋯
+        </button>
 
       </article>
     `;
@@ -1161,7 +1303,7 @@ function renderConversationList() {
 }
 
 // ==========================================
-// 10. ABRIR CONVERSACIÓN
+// 11. ABRIR CONVERSACIÓN
 // ==========================================
 
 async function openConversation(conversation) {
@@ -1214,6 +1356,36 @@ async function openConversation(conversation) {
           </span>
         </div>
 
+        <div class="chat-options-wrapper">
+          <button
+            type="button"
+            id="chat-options-button"
+            class="chat-options-button"
+            aria-label="Opciones de conversación"
+            title="Opciones">
+            ⋯
+          </button>
+
+          <div
+            id="chat-options-menu"
+            class="chat-options-menu"
+            hidden>
+
+            <button
+              type="button"
+              id="clear-chat-button">
+              Vaciar chat
+            </button>
+
+            <button
+              type="button"
+              id="hide-chat-button">
+              Eliminar conversación de mi lista
+            </button>
+
+          </div>
+        </div>
+
       </header>
 
       <div
@@ -1255,6 +1427,24 @@ async function openConversation(conversation) {
     .getElementById("chat-composer")
     .addEventListener("submit", handleSendMessage);
 
+  document
+    .getElementById("chat-options-button")
+    .addEventListener("click", toggleChatOptions);
+
+  document
+    .getElementById("clear-chat-button")
+    .addEventListener("click", clearActiveConversation);
+
+  document
+    .getElementById("hide-chat-button")
+    .addEventListener("click", () => {
+      hideConversationForMe(conversation.id);
+    });
+
+  document
+    .getElementById("chat-messages")
+    .addEventListener("click", handleMessageAction);
+
   const input = document.getElementById("chat-message-input");
 
   input.addEventListener("keydown", event => {
@@ -1264,9 +1454,16 @@ async function openConversation(conversation) {
     }
   });
 
-  await loadConversationMessages();
+  const loaded = await loadConversationMessages();
 
-  // Inicia la comprobación automática de mensajes nuevos.
+  if (
+    loaded &&
+    activeConversation &&
+    activeConversation.id === conversation.id
+  ) {
+    await markConversationRead(conversation.id);
+  }
+
   if (
     activeConversation &&
     activeConversation.id === conversation.id
@@ -1276,7 +1473,105 @@ async function openConversation(conversation) {
 }
 
 // ==========================================
-// 11. CERRAR CONVERSACIÓN
+// 12. OPCIONES DE CONVERSACIÓN
+// ==========================================
+
+function toggleChatOptions() {
+  const menu = document.getElementById("chat-options-menu");
+
+  if (!menu) return;
+
+  menu.hidden = !menu.hidden;
+}
+
+async function clearActiveConversation() {
+  if (!activeConversation) return;
+
+  const conversationId = activeConversation.id;
+
+  const confirmed = window.confirm(
+    "¿Vaciar este chat para tu cuenta? Los mensajes no se borrarán para la otra persona."
+  );
+
+  if (!confirmed) return;
+
+  const button = document.getElementById("clear-chat-button");
+
+  if (button) button.disabled = true;
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "clear_conversation",
+      {
+        p_conversation_id: conversationId
+      }
+    );
+
+    if (error) throw error;
+
+    const menu = document.getElementById("chat-options-menu");
+
+    if (menu) menu.hidden = true;
+
+    await loadConversationMessages();
+    await markConversationRead(conversationId);
+    await loadConversations({ silent: true });
+
+    showAppNotice("Chat vaciado para tu cuenta.");
+
+  } catch (error) {
+    console.error("Error vaciando conversación:", error);
+
+    showAppNotice(
+      "No se pudo vaciar el chat: " +
+      (error.message || "Inténtalo de nuevo.")
+    );
+
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function hideConversationForMe(conversationId) {
+  if (!conversationId || !currentUser) return;
+
+  const confirmed = window.confirm(
+    "¿Eliminar esta conversación de tu lista? No se borrará para la otra persona y podrá reaparecer si recibes un mensaje nuevo."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "hide_conversation",
+      {
+        p_conversation_id: conversationId
+      }
+    );
+
+    if (error) throw error;
+
+    if (activeConversation?.id === conversationId) {
+      closeConversation();
+    }
+
+    await loadConversations();
+    await loadUnreadCounts();
+
+    showAppNotice("Conversación eliminada de tu lista.");
+
+  } catch (error) {
+    console.error("Error ocultando conversación:", error);
+
+    showAppNotice(
+      "No se pudo eliminar de tu lista: " +
+      (error.message || "Inténtalo de nuevo.")
+    );
+  }
+}
+
+// ==========================================
+// 13. CERRAR CONVERSACIÓN
 // ==========================================
 
 function closeConversation() {
@@ -1303,7 +1598,7 @@ function closeConversation() {
 }
 
 // ==========================================
-// 12. CARGAR HISTORIAL DE MENSAJES
+// 14. CARGAR HISTORIAL DE MENSAJES
 // ==========================================
 
 async function loadConversationMessages() {
@@ -1366,13 +1661,14 @@ async function loadConversationMessages() {
 }
 
 // ==========================================
-// 13. MOSTRAR MENSAJES
+// 15. MOSTRAR Y ELIMINAR MENSAJES
 // ==========================================
 
 function getMessageFingerprint(message) {
   if (!message) return null;
 
-  return message.id ||
+  return message.message_id ||
+    message.id ||
     (
       String(message.created_at || "") +
       "|" +
@@ -1409,8 +1705,12 @@ function renderMessages(messages) {
   container.innerHTML = messages.map(message => {
     const ownMessage = message.sender_id === currentUser.id;
 
+    const messageId = message.message_id || message.id || "";
+
     return `
-      <article class="message-row ${ownMessage ? "own-message" : "received-message"}">
+      <article
+        class="message-row ${ownMessage ? "own-message" : "received-message"}"
+        data-message-id="${escapeHTML(messageId)}">
 
         <div class="message-bubble">
           <p>${escapeHTML(message.content)}</p>
@@ -1419,6 +1719,21 @@ function renderMessages(messages) {
             ${escapeHTML(formatMessageTime(message.created_at))}
             ${message.edited_at ? " · Editado" : ""}
           </time>
+
+          ${
+            messageId
+              ? `
+                <button
+                  type="button"
+                  class="message-delete-button"
+                  data-delete-message-id="${escapeHTML(messageId)}"
+                  aria-label="Eliminar este mensaje solo para mí"
+                  title="Eliminar para mí">
+                  Eliminar
+                </button>
+              `
+              : ""
+          }
         </div>
 
       </article>
@@ -1428,8 +1743,61 @@ function renderMessages(messages) {
   container.scrollTop = container.scrollHeight;
 }
 
+async function handleMessageAction(event) {
+  const button = event.target.closest(
+    "[data-delete-message-id]"
+  );
+
+  if (!button) return;
+
+  event.stopPropagation();
+
+  const messageId = button.dataset.deleteMessageId;
+
+  if (!messageId || messageId.startsWith("pending-")) return;
+
+  const confirmed = window.confirm(
+    "¿Eliminar este mensaje solo para ti? La otra persona seguirá viéndolo."
+  );
+
+  if (!confirmed) return;
+
+  button.disabled = true;
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "delete_message_for_me",
+      {
+        p_message_id: messageId
+      }
+    );
+
+    if (error) throw error;
+
+    await loadConversationMessages();
+
+    if (activeConversation) {
+      await markConversationRead(activeConversation.id);
+    }
+
+    await loadConversations({ silent: true });
+
+    showAppNotice("Mensaje eliminado para tu cuenta.");
+
+  } catch (error) {
+    console.error("Error eliminando mensaje:", error);
+
+    button.disabled = false;
+
+    showAppNotice(
+      "No se pudo eliminar el mensaje: " +
+      (error.message || "Inténtalo de nuevo.")
+    );
+  }
+}
+
 // ==========================================
-// 14. ENVIAR MENSAJE
+// 16. ENVIAR MENSAJE
 // ==========================================
 
 async function handleSendMessage(event) {
@@ -1504,7 +1872,8 @@ async function handleSendMessage(event) {
     status.textContent = "Enviado";
 
     await loadConversationMessages();
-    loadConversations({ silent: true });
+    await markConversationRead(conversationId);
+    await loadConversations({ silent: true });
 
     input.focus();
 
@@ -1550,7 +1919,7 @@ async function handleSendMessage(event) {
 }
 
 // ==========================================
-// 15. ESTADO VISIBLE DE REALTIME
+// 17. ESTADO VISIBLE DE REALTIME
 // ==========================================
 
 function setRealtimeStatus(state, detail = "") {
@@ -1591,7 +1960,7 @@ function showRealtimeEvent() {
 }
 
 // ==========================================
-// 16. ACTUALIZACIÓN EN TIEMPO REAL
+// 18. ACTUALIZACIÓN EN TIEMPO REAL
 // ==========================================
 
 function subscribeToGlobalUpdates() {
@@ -1638,10 +2007,17 @@ function subscribeToGlobalUpdates() {
             "El mensaje pertenece a la conversación abierta."
           );
 
-          await loadConversationMessages();
+          const loaded = await loadConversationMessages();
+
+          if (loaded && activeConversation) {
+            await markConversationRead(message.conversation_id);
+          }
+
+        } else {
+          await loadUnreadCounts();
         }
 
-        loadConversations({ silent: true });
+        await loadConversations({ silent: true });
       }
     )
 
@@ -1675,7 +2051,7 @@ function subscribeToGlobalUpdates() {
 }
 
 // ==========================================
-// 17. RESPALDO AUTOMÁTICO DE ACTUALIZACIÓN
+// 19. RESPALDO AUTOMÁTICO DE ACTUALIZACIÓN
 // ==========================================
 
 function startActiveChatPolling() {
@@ -1687,7 +2063,6 @@ function startActiveChatPolling() {
     "Comprobación automática de mensajes activada."
   );
 
-  // Comprueba si hay mensajes nuevos cada 4 segundos.
   activeChatPollingTimer = setInterval(() => {
     checkForLatestMessage();
   }, 4000);
@@ -1722,8 +2097,6 @@ async function checkForLatestMessage() {
 
     if (error) throw error;
 
-    // Puede que el usuario haya cambiado de conversación
-    // mientras se realizaba la consulta.
     if (
       !activeConversation ||
       activeConversation.id !== conversationId
@@ -1736,8 +2109,6 @@ async function checkForLatestMessage() {
     const latestFingerprint =
       getMessageFingerprint(latestMessage);
 
-    // Si el último mensaje es diferente, actualizamos
-    // todo el historial de la conversación abierta.
     if (latestFingerprint !== lastRenderedMessageId) {
       console.log(
         "ChatG9 detectó un mensaje nuevo mediante la comprobación automática."
@@ -1745,9 +2116,13 @@ async function checkForLatestMessage() {
 
       showRealtimeEvent();
 
-      await loadConversationMessages();
+      const loaded = await loadConversationMessages();
 
-      loadConversations({ silent: true });
+      if (loaded && activeConversation) {
+        await markConversationRead(conversationId);
+      }
+
+      await loadConversations({ silent: true });
     }
 
   } catch (error) {
@@ -1762,7 +2137,7 @@ async function checkForLatestMessage() {
 }
 
 // ==========================================
-// 18. ELIMINAR SUSCRIPCIÓN REALTIME
+// 20. ELIMINAR SUSCRIPCIÓN REALTIME
 // ==========================================
 
 function removeRealtimeSubscription() {
@@ -1778,7 +2153,7 @@ function removeRealtimeSubscription() {
 }
 
 // ==========================================
-// 19. FILTROS Y BÚSQUEDA
+// 21. FILTROS Y BÚSQUEDA
 // ==========================================
 
 function setConversationFilter(filter) {
@@ -1801,7 +2176,7 @@ function handleConversationSearch(event) {
 }
 
 // ==========================================
-// 20. FECHAS E INICIALES
+// 22. FECHAS E INICIALES
 // ==========================================
 
 function getInitial(value) {
@@ -1862,7 +2237,7 @@ function formatMessageTime(value) {
 }
 
 // ==========================================
-// 21. MENÚ DE CUENTA Y AVISOS
+// 23. MENÚ DE CUENTA Y AVISOS
 // ==========================================
 
 function toggleAccountMenu() {
@@ -1880,6 +2255,14 @@ function showAppNotice(message) {
 
   notice.textContent = message;
   notice.classList.add("visible");
+
+  if (notice._hideTimer) {
+    clearTimeout(notice._hideTimer);
+  }
+
+  notice._hideTimer = setTimeout(() => {
+    notice.classList.remove("visible");
+  }, 3500);
 }
 
 function showNewChatNotice() {
@@ -1887,7 +2270,7 @@ function showNewChatNotice() {
 }
 
 // ==========================================
-// 22. CERRAR SESIÓN
+// 24. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
@@ -1911,6 +2294,10 @@ async function handleLogout() {
   selectedUserId = null;
   lastRenderedMessageId = null;
 
+  unreadCounts = {};
+  totalUnreadCount = 0;
+  unreadLoadRequest++;
+
   messageLoadRequest++;
   conversationLoadRequest++;
 
@@ -1920,7 +2307,7 @@ async function handleLogout() {
 }
 
 // ==========================================
-// 23. PROTEGER TEXTO HTML
+// 25. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
@@ -1938,7 +2325,7 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 24. INICIAR APLICACIÓN
+// 26. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
@@ -1980,7 +2367,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 25. EJECUTAR
+// 27. EJECUTAR
 // ==========================================
 
 document.addEventListener(
