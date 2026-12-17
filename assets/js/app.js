@@ -37,6 +37,8 @@ let messageLoadRequest = 0;
 let conversationLoadRequest = 0;
 let sendingMessage = false;
 
+let realtimeStatusTimer = null;
+
 // ==========================================
 // 2. AUTENTICACIÓN
 // ==========================================
@@ -325,9 +327,16 @@ async function renderSignedInScreen(user) {
       </a>
 
       <div class="header-actions">
-        <span class="header-status">
+
+        <span
+          class="header-status"
+          id="realtime-status"
+          title="Estado de conexión en tiempo real"
+          aria-live="polite">
+
           <span class="status-dot"></span>
-          Conectado
+          <span id="realtime-status-text">Conectando...</span>
+
         </span>
 
         <button
@@ -338,6 +347,7 @@ async function renderSignedInScreen(user) {
           title="Opciones de cuenta">
           ${escapeHTML(initial)}
         </button>
+
       </div>
 
     </header>
@@ -645,11 +655,7 @@ async function renderSignedInScreen(user) {
       }
     });
 
-  // Activar primero la conexión de tiempo real.
-
   subscribeToGlobalUpdates();
-
-  // Cargar las conversaciones iniciales.
 
   await loadConversations();
 }
@@ -881,9 +887,6 @@ async function loadConversations(options = {}) {
   const silent = options.silent === true;
   const requestNumber = ++conversationLoadRequest;
 
-  // Solo mostrar "Cargando" durante la carga inicial.
-  // En las actualizaciones automáticas conservamos la lista visible.
-
   if (!silent && allConversations.length === 0) {
     list.innerHTML = `
       <div class="empty-conversations">
@@ -959,8 +962,6 @@ async function loadConversations(options = {}) {
         };
       })
     );
-
-    // Evitar que una respuesta antigua sobrescriba una más reciente.
 
     if (
       requestNumber !== conversationLoadRequest ||
@@ -1162,8 +1163,6 @@ async function openConversation(conversation) {
 
   activeConversation = conversation;
 
-  // Invalidar cualquier carga anterior.
-
   messageLoadRequest++;
 
   const panel = document.getElementById("chat-main-panel");
@@ -1266,14 +1265,9 @@ async function openConversation(conversation) {
 function closeConversation() {
   activeConversation = null;
 
-  // Invalidar cargas que pertenezcan al chat anterior.
-
   messageLoadRequest++;
 
   document.body.classList.remove("chat-view-open");
-
-  // No cerrar Realtime global: debe seguir activo
-  // aunque el usuario vuelva a la pantalla principal.
 
   const panel = document.getElementById("chat-main-panel");
 
@@ -1422,17 +1416,11 @@ async function handleSendMessage(event) {
 
   sendingMessage = true;
 
-  const previousScrollHeight = container.scrollHeight;
-
-  // Quitar el mensaje de conversación vacía si existe.
-
   const emptyMessage = container.querySelector(".chat-empty");
 
   if (emptyMessage) {
     container.innerHTML = "";
   }
-
-  // Mostrar el mensaje inmediatamente.
 
   const messageElement = document.createElement("article");
 
@@ -1464,9 +1452,6 @@ async function handleSendMessage(event) {
 
     if (error) throw error;
 
-    // Si el usuario cambió de conversación mientras se enviaba,
-    // no modificar la pantalla de la conversación nueva.
-
     if (
       !activeConversation ||
       activeConversation.id !== conversationId
@@ -1474,14 +1459,7 @@ async function handleSendMessage(event) {
 
     status.textContent = "Enviado";
 
-    // Reemplazar el mensaje temporal con el mensaje confirmado
-    // por Supabase.
-
     loadConversationMessages();
-
-    // Actualizar la vista previa de la lista sin bloquear
-    // la interfaz del chat.
-
     loadConversations({ silent: true });
 
     input.focus();
@@ -1498,12 +1476,7 @@ async function handleSendMessage(event) {
   } catch (error) {
     console.error("Error enviando mensaje:", error);
 
-    // El envío falló: quitar el mensaje temporal.
-
     messageElement.remove();
-
-    // Restaurar el texto solo si el usuario no ha escrito
-    // otro mensaje en el campo.
 
     if (!input.value.trim()) {
       input.value = content;
@@ -1533,13 +1506,60 @@ async function handleSendMessage(event) {
 }
 
 // ==========================================
-// 15. ACTUALIZACIÓN EN TIEMPO REAL
+// 15. ESTADO VISIBLE DE REALTIME
+// ==========================================
+
+function setRealtimeStatus(state, detail = "") {
+  const statusElement = document.getElementById("realtime-status");
+  const textElement = document.getElementById("realtime-status-text");
+
+  if (!statusElement || !textElement) return;
+
+  if (realtimeStatusTimer) {
+    clearTimeout(realtimeStatusTimer);
+    realtimeStatusTimer = null;
+  }
+
+  statusElement.dataset.state = state;
+
+  const labels = {
+    connecting: "Conectando...",
+    connected: "En tiempo real",
+    event: "Mensaje detectado",
+    error: "Error de conexión",
+    timeout: "Tiempo agotado",
+    closed: "Conexión cerrada"
+  };
+
+  textElement.textContent = detail || labels[state] || state;
+
+  console.log("ChatG9 Realtime:", state, detail);
+}
+
+function showRealtimeEvent() {
+  setRealtimeStatus("event");
+
+  realtimeStatusTimer = setTimeout(() => {
+    if (globalRealtimeChannel) {
+      setRealtimeStatus("connected");
+    }
+  }, 2500);
+}
+
+// ==========================================
+// 16. ACTUALIZACIÓN EN TIEMPO REAL
 // ==========================================
 
 function subscribeToGlobalUpdates() {
   removeRealtimeSubscription();
 
   if (!currentUser) return;
+
+  setRealtimeStatus("connecting");
+
+  console.log(
+    "Iniciando Realtime para la sesión actual."
+  );
 
   globalRealtimeChannel = supabaseClient
     .channel("chatg9-global-" + currentUser.id)
@@ -1552,21 +1572,30 @@ function subscribeToGlobalUpdates() {
         table: "messages"
       },
       payload => {
+        console.log(
+          "ChatG9 recibió un evento de mensaje:",
+          payload
+        );
+
         const message = payload.new;
 
-        if (!message) return;
+        if (!message) {
+          console.warn("El evento no contiene un mensaje.");
+          return;
+        }
 
-        // Si el mensaje pertenece a la conversación abierta,
-        // actualizar su historial.
+        showRealtimeEvent();
 
         if (
           activeConversation &&
           activeConversation.id === message.conversation_id
         ) {
+          console.log(
+            "El mensaje pertenece a la conversación abierta."
+          );
+
           loadConversationMessages();
         }
-
-        // Actualizar la lista de conversaciones en segundo plano.
 
         loadConversations({ silent: true });
       }
@@ -1575,21 +1604,38 @@ function subscribeToGlobalUpdates() {
     .subscribe(status => {
       console.log("Estado de actualización:", status);
 
+      if (status === "SUBSCRIBED") {
+        setRealtimeStatus("connected");
+      }
+
       if (status === "CHANNEL_ERROR") {
+        setRealtimeStatus("error");
+
         console.error(
           "Error conectando con las actualizaciones en tiempo real."
         );
       }
 
       if (status === "TIMED_OUT") {
+        setRealtimeStatus("timeout");
+
         console.warn(
           "La conexión de tiempo real tardó demasiado en responder."
         );
+      }
+
+      if (status === "CLOSED") {
+        setRealtimeStatus("closed");
       }
     });
 }
 
 function removeRealtimeSubscription() {
+  if (realtimeStatusTimer) {
+    clearTimeout(realtimeStatusTimer);
+    realtimeStatusTimer = null;
+  }
+
   if (globalRealtimeChannel) {
     supabaseClient.removeChannel(globalRealtimeChannel);
     globalRealtimeChannel = null;
@@ -1597,7 +1643,7 @@ function removeRealtimeSubscription() {
 }
 
 // ==========================================
-// 16. FILTROS Y BÚSQUEDA
+// 17. FILTROS Y BÚSQUEDA
 // ==========================================
 
 function setConversationFilter(filter) {
@@ -1620,7 +1666,7 @@ function handleConversationSearch(event) {
 }
 
 // ==========================================
-// 17. FECHAS E INICIALES
+// 18. FECHAS E INICIALES
 // ==========================================
 
 function getInitial(value) {
@@ -1681,7 +1727,7 @@ function formatMessageTime(value) {
 }
 
 // ==========================================
-// 18. MENÚ DE CUENTA Y AVISOS
+// 19. MENÚ DE CUENTA Y AVISOS
 // ==========================================
 
 function toggleAccountMenu() {
@@ -1706,7 +1752,7 @@ function showNewChatNotice() {
 }
 
 // ==========================================
-// 19. CERRAR SESIÓN
+// 20. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
@@ -1737,7 +1783,7 @@ async function handleLogout() {
 }
 
 // ==========================================
-// 20. PROTEGER TEXTO HTML
+// 21. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
@@ -1755,7 +1801,7 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 21. INICIAR APLICACIÓN
+// 22. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
@@ -1797,7 +1843,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 22. EJECUTAR
+// 23. EJECUTAR
 // ==========================================
 
 document.addEventListener(
