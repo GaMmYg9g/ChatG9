@@ -1377,3 +1377,73 @@ textarea:focus-visible {
     padding: 12px 8px;
   }
 }
+
+
+/* ==========================================
+   22. NUEVO ESTILO DE MENSAJES Y SELECCIÓN
+   ========================================== */
+
+/* Colores de los globos recibidos */
+.received-message .message-bubble {
+  background: #F3ECFC;
+  border: 2px solid #D5C3EE;
+  color: #49365F;
+  border-radius: 16px 16px 16px 5px;
+  box-shadow: 0 2px 7px rgba(91, 62, 130, .07);
+}
+
+/* Colores de los globos enviados */
+.own-message .message-bubble {
+  background: #DCC8F5;
+  border: 2px solid #B99ADD;
+  color: #39264F;
+  border-radius: 16px 16px 5px 16px;
+  box-shadow: 0 2px 7px rgba(91, 62, 130, .09);
+}
+
+/* Hora de mensajes recibidos */
+.received-message .message-bubble time {
+  color: #796B8A;
+}
+
+/* Hora de mensajes enviados */
+.own-message .message-bubble time {
+  color: #6F5889;
+}
+
+/* Barra de selección de mensajes */
+#message-selection-toolbar {
+  background: #EEE7FA !important;
+  border: 1px solid #D5C3EE;
+  border-radius: 13px;
+  color: #49365F !important;
+  box-shadow: 0 3px 12px rgba(91, 62, 130, .07);
+}
+
+/* Botón de cancelar selección */
+#cancel-message-selection {
+  color: #6240A8 !important;
+}
+
+/* Botón de eliminar seleccionados */
+#delete-selected-messages {
+  background: #7952C7 !important;
+  border: 1px solid #6240A8;
+  border-radius: 9px;
+}
+
+/* Mensajes seleccionados */
+#chat-messages .message-row.message-selected {
+  outline: 2px solid #7952C7 !important;
+  outline-offset: 2px !important;
+  border-radius: 12px;
+}
+
+/* Ajustes para móviles */
+@media (max-width: 650px) {
+  #message-selection-toolbar {
+    gap: 8px;
+    padding: 10px !important;
+    margin: 8px 0;
+  }
+}
