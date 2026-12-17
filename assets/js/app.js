@@ -2374,3 +2374,460 @@ document.addEventListener(
   "DOMContentLoaded",
   startApp
 );
+
+
+// ==========================================
+// 28. SELECCIÓN MÚLTIPLE DE CONVERSACIONES
+// ==========================================
+
+let selectedConversationIds = new Set();
+let conversationSelectionMode = false;
+
+let conversationLongPressTimer = null;
+let conversationLongPressTriggered = false;
+let suppressNextConversationClick = false;
+
+const CONVERSATION_LONG_PRESS_DELAY = 550;
+
+// Guardamos las funciones originales.
+const originalRenderConversationList = renderConversationList;
+const originalRenderSignedInScreen = renderSignedInScreen;
+
+// ==========================================
+// 28.1. PREPARAR LA INTERFAZ DE SELECCIÓN
+// ==========================================
+
+function ensureConversationSelectionUI() {
+  const list = document.getElementById("conversation-list");
+
+  if (!list) return;
+
+  let toolbar = document.getElementById(
+    "conversation-selection-toolbar"
+  );
+
+  if (!toolbar) {
+    toolbar = document.createElement("div");
+
+    toolbar.id = "conversation-selection-toolbar";
+
+    toolbar.style.cssText = `
+      display:none;
+      align-items:center;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      gap:10px;
+      padding:12px;
+      margin-bottom:10px;
+      border-radius:12px;
+      background:var(--primary-light, #EEE7FA);
+      color:var(--text, #292532);
+    `;
+
+    toolbar.innerHTML = `
+      <strong id="conversation-selection-count">
+        0 seleccionadas
+      </strong>
+
+      <div style="
+        display:flex;
+        align-items:center;
+        gap:8px;
+      ">
+
+        <button
+          type="button"
+          id="cancel-conversation-selection"
+          style="
+            border:0;
+            background:transparent;
+            color:inherit;
+            padding:9px;
+            cursor:pointer;
+            font-weight:600;
+          ">
+          Cancelar
+        </button>
+
+        <button
+          type="button"
+          id="delete-selected-conversations"
+          style="
+            border:0;
+            border-radius:9px;
+            padding:9px 13px;
+            background:var(--primary, #7952C7);
+            color:white;
+            cursor:pointer;
+            font-weight:600;
+          ">
+          Eliminar
+        </button>
+
+      </div>
+    `;
+
+    list.parentNode.insertBefore(toolbar, list);
+
+    document
+      .getElementById("cancel-conversation-selection")
+      .addEventListener("click", cancelConversationSelection);
+
+    document
+      .getElementById("delete-selected-conversations")
+      .addEventListener("click", deleteSelectedConversations);
+  }
+
+  updateConversationSelectionUI();
+}
+
+// ==========================================
+// 28.2. ACTUALIZAR LA SELECCIÓN VISUAL
+// ==========================================
+
+function updateConversationSelectionUI() {
+  const toolbar = document.getElementById(
+    "conversation-selection-toolbar"
+  );
+
+  const count = document.getElementById(
+    "conversation-selection-count"
+  );
+
+  const deleteButton = document.getElementById(
+    "delete-selected-conversations"
+  );
+
+  if (toolbar) {
+    toolbar.style.display = conversationSelectionMode
+      ? "flex"
+      : "none";
+  }
+
+  if (count) {
+    const total = selectedConversationIds.size;
+
+    count.textContent =
+      total === 1
+        ? "1 conversación seleccionada"
+        : total + " conversaciones seleccionadas";
+  }
+
+  if (deleteButton) {
+    deleteButton.disabled = selectedConversationIds.size === 0;
+
+    deleteButton.style.opacity =
+      selectedConversationIds.size === 0 ? ".5" : "1";
+  }
+
+  document
+    .querySelectorAll("#conversation-list [data-conversation-id]")
+    .forEach(item => {
+      const selected = selectedConversationIds.has(
+        item.dataset.conversationId
+      );
+
+      item.classList.toggle("conversation-selected", selected);
+
+      item.setAttribute(
+        "aria-pressed",
+        selected ? "true" : "false"
+      );
+
+      item.style.background = selected
+        ? "var(--primary-light, #EEE7FA)"
+        : "";
+
+      item.style.outline = selected
+        ? "2px solid var(--primary, #7952C7)"
+        : "";
+
+      item.style.outlineOffset = selected ? "-2px" : "";
+    });
+}
+
+// ==========================================
+// 28.3. INICIAR Y CANCELAR SELECCIÓN
+// ==========================================
+
+function startConversationSelection(conversationId) {
+  if (!conversationId) return;
+
+  conversationSelectionMode = true;
+  selectedConversationIds.add(conversationId);
+
+  updateConversationSelectionUI();
+}
+
+function toggleConversationSelection(conversationId) {
+  if (!conversationId) return;
+
+  if (selectedConversationIds.has(conversationId)) {
+    selectedConversationIds.delete(conversationId);
+  } else {
+    selectedConversationIds.add(conversationId);
+  }
+
+  if (selectedConversationIds.size === 0) {
+    conversationSelectionMode = false;
+  }
+
+  updateConversationSelectionUI();
+}
+
+function cancelConversationSelection() {
+  clearTimeout(conversationLongPressTimer);
+
+  conversationLongPressTimer = null;
+  conversationLongPressTriggered = false;
+  suppressNextConversationClick = false;
+
+  selectedConversationIds.clear();
+  conversationSelectionMode = false;
+
+  updateConversationSelectionUI();
+}
+
+// ==========================================
+// 28.4. DETECTAR PULSACIÓN PROLONGADA
+// ==========================================
+
+function setupConversationSelectionEvents() {
+  const list = document.getElementById("conversation-list");
+
+  if (!list || list.dataset.selectionEventsReady === "true") {
+    return;
+  }
+
+  list.dataset.selectionEventsReady = "true";
+
+  list.addEventListener("pointerdown", event => {
+    if (!event.isPrimary) return;
+
+    const item = event.target.closest(
+      "[data-conversation-id]"
+    );
+
+    if (!item) return;
+
+    if (conversationSelectionMode) return;
+
+    conversationLongPressTriggered = false;
+
+    clearTimeout(conversationLongPressTimer);
+
+    const conversationId = item.dataset.conversationId;
+
+    conversationLongPressTimer = setTimeout(() => {
+      conversationLongPressTriggered = true;
+      suppressNextConversationClick = true;
+
+      startConversationSelection(conversationId);
+    }, CONVERSATION_LONG_PRESS_DELAY);
+  });
+
+  document.addEventListener("pointerup", () => {
+    clearTimeout(conversationLongPressTimer);
+    conversationLongPressTimer = null;
+  }, true);
+
+  document.addEventListener("pointercancel", () => {
+    clearTimeout(conversationLongPressTimer);
+    conversationLongPressTimer = null;
+  }, true);
+
+  // Evitar que el menú contextual interfiera con
+  // la pulsación prolongada en dispositivos táctiles.
+  list.addEventListener("contextmenu", event => {
+    if (conversationSelectionMode) {
+      event.preventDefault();
+    }
+  });
+
+  // Capturamos los clics antes del controlador original.
+  list.addEventListener("click", event => {
+    const item = event.target.closest(
+      "[data-conversation-id]"
+    );
+
+    if (suppressNextConversationClick) {
+      suppressNextConversationClick = false;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      return;
+    }
+
+    if (!conversationSelectionMode || !item) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    toggleConversationSelection(
+      item.dataset.conversationId
+    );
+
+  }, true);
+
+  // Cancelar la selección con Escape.
+  document.addEventListener("keydown", event => {
+    if (
+      event.key === "Escape" &&
+      conversationSelectionMode
+    ) {
+      cancelConversationSelection();
+    }
+  });
+}
+
+// ==========================================
+// 28.5. ELIMINAR VARIAS CONVERSACIONES
+// ==========================================
+
+async function deleteSelectedConversations() {
+  if (!currentUser) return;
+
+  const conversationIds = [
+    ...selectedConversationIds
+  ];
+
+  if (conversationIds.length === 0) return;
+
+  const confirmed = window.confirm(
+    conversationIds.length === 1
+      ? "¿Eliminar esta conversación de tu lista? No se borrará para la otra persona."
+      : "¿Eliminar las " + conversationIds.length +
+        " conversaciones seleccionadas de tu lista? No se borrarán para las otras personas."
+  );
+
+  if (!confirmed) return;
+
+  const button = document.getElementById(
+    "delete-selected-conversations"
+  );
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Eliminando...";
+  }
+
+  const successfulIds = [];
+  const failedIds = [];
+
+  try {
+    for (const conversationId of conversationIds) {
+      try {
+        const { error } = await supabaseClient.rpc(
+          "hide_conversation",
+          {
+            p_conversation_id: conversationId
+          }
+        );
+
+        if (error) throw error;
+
+        successfulIds.push(conversationId);
+
+      } catch (error) {
+        console.error(
+          "No se pudo ocultar la conversación:",
+          conversationId,
+          error
+        );
+
+        failedIds.push(conversationId);
+      }
+    }
+
+    // Si el chat abierto estaba seleccionado,
+    // también lo cerramos.
+    if (
+      activeConversation &&
+      successfulIds.includes(activeConversation.id)
+    ) {
+      closeConversation();
+    }
+
+    // Conservamos seleccionadas las que fallaron.
+    selectedConversationIds = new Set(failedIds);
+
+    conversationSelectionMode = failedIds.length > 0;
+
+    await loadConversations();
+
+    if (failedIds.length === 0) {
+      showAppNotice(
+        successfulIds.length === 1
+          ? "Conversación eliminada de tu lista."
+          : successfulIds.length +
+            " conversaciones eliminadas de tu lista."
+      );
+
+    } else {
+      showAppNotice(
+        successfulIds.length +
+        " eliminadas. No se pudieron eliminar " +
+        failedIds.length +
+        ". Puedes volver a intentarlo."
+      );
+    }
+
+  } catch (error) {
+    console.error(
+      "Error eliminando conversaciones seleccionadas:",
+      error
+    );
+
+    showAppNotice(
+      "Ocurrió un error al actualizar las conversaciones."
+    );
+
+  } finally {
+    if (button && button.isConnected) {
+      button.disabled = false;
+      button.textContent = "Eliminar";
+    }
+
+    updateConversationSelectionUI();
+  }
+}
+
+// ==========================================
+// 28.6. ACTUALIZAR LA LISTA ORIGINAL
+// ==========================================
+
+renderConversationList = function() {
+  originalRenderConversationList();
+
+  ensureConversationSelectionUI();
+
+  // Quitamos los botones individuales de tres puntos.
+  document
+    .querySelectorAll(
+      "#conversation-list .conversation-action-button"
+    )
+    .forEach(button => button.remove());
+
+  updateConversationSelectionUI();
+};
+
+// ==========================================
+// 28.7. PREPARAR EVENTOS AL INICIAR SESIÓN
+// ==========================================
+
+renderSignedInScreen = async function(user) {
+  cancelConversationSelection();
+
+  await originalRenderSignedInScreen(user);
+
+  ensureConversationSelectionUI();
+  setupConversationSelectionEvents();
+};
+
+// ==========================================
+// FIN DE SELECCIÓN MÚLTIPLE
+// ==========================================
+
