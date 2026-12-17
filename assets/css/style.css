@@ -143,6 +143,7 @@ button:disabled {
   height: 8px;
   border-radius: 50%;
   background: var(--success);
+  flex-shrink: 0;
 }
 
 .profile-button {
@@ -1156,15 +1157,45 @@ textarea:focus-visible {
   #app-header.chat-header {
     flex: 0 0 62px;
     min-height: 62px;
-    padding: 0 16px;
+    padding: 0 12px;
+  }
+
+  .chat-brand {
+    gap: 7px;
+  }
+
+  .chat-brand-mark {
+    width: 35px;
+    height: 35px;
   }
 
   .chat-brand-name {
-    font-size: 20px;
+    font-size: 18px;
   }
 
+  .header-actions {
+    gap: 9px;
+  }
+
+  /* Indicador Realtime visible también en móviles */
+
   .header-status {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+  }
+
+  .profile-button {
+    width: 35px;
+    height: 35px;
+    flex: 0 0 35px;
   }
 
   #app-content.chat-app-content {
@@ -1296,6 +1327,19 @@ textarea:focus-visible {
 @media (max-width: 360px) {
   .chat-app-content {
     padding: 8px;
+  }
+
+  .chat-brand-name {
+    font-size: 16px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-status {
+    font-size: 9px;
+    gap: 4px;
   }
 
   .conversation-item {
