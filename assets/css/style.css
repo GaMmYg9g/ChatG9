@@ -1092,3 +1092,115 @@ input:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ==========================================
+   ChatG9 - Corrección del desplazamiento
+   ========================================== */
+
+/* La aplicación ocupa la altura de la pantalla */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#app {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* El encabezado no se desplaza */
+#app-header.chat-header {
+  flex: 0 0 72px;
+}
+
+/* El contenido utiliza el espacio restante */
+#app-content.chat-app-content {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 26px 5%;
+}
+
+/* El panel principal no debe crecer más que la pantalla */
+.messenger-layout {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Panel de conversaciones */
+.conversation-sidebar {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Elementos superiores y pie permanecen en su sitio */
+.sidebar-heading,
+.search-box,
+.conversation-filter,
+.sidebar-footer {
+  flex-shrink: 0;
+}
+
+/* Únicamente la lista de chats puede desplazarse */
+.conversation-list {
+  flex: 1 1 0;
+  height: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* El panel de bienvenida también respeta el espacio */
+.chat-welcome-panel {
+  min-height: 0;
+}
+
+/* Ajustes específicos para móviles */
+@media (max-width: 650px) {
+
+  #app-header.chat-header {
+    flex: 0 0 62px;
+  }
+
+  #app-content.chat-app-content {
+    height: 0;
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .messenger-layout {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .conversation-sidebar {
+    flex: 1 1 0;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .conversation-list {
+    flex: 1 1 0;
+    height: 0;
+    min-height: 0;
+  }
+
+  .empty-conversations {
+    min-height: 100%;
+  }
+
+  .chat-welcome-panel {
+    display: none;
+  }
+}
