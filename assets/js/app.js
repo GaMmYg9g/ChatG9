@@ -30,9 +30,12 @@ let userSearchRequest = 0;
 let selectedUserId = null;
 
 let activeConversation = null;
-let activeRealtimeChannel = null;
+let globalRealtimeChannel = null;
 let welcomePanelHTML = "";
-let loadingMessages = false;
+
+let messageLoadRequest = 0;
+let conversationLoadRequest = 0;
+let sendingMessage = false;
 
 // ==========================================
 // 2. AUTENTICACIÓN
@@ -624,8 +627,6 @@ async function renderSignedInScreen(user) {
     .getElementById("conversation-search")
     .addEventListener("input", handleConversationSearch);
 
-  // CORRECCIÓN: ABRIR CONVERSACIONES DESDE LA LISTA
-
   document
     .getElementById("conversation-list")
     .addEventListener("click", event => {
@@ -643,6 +644,12 @@ async function renderSignedInScreen(user) {
         openConversation(conversation);
       }
     });
+
+  // Activar primero la conexión de tiempo real.
+
+  subscribeToGlobalUpdates();
+
+  // Cargar las conversaciones iniciales.
 
   await loadConversations();
 }
@@ -840,7 +847,7 @@ async function handleUserSelection(event) {
     if (conversation) {
       await openConversation(conversation);
     } else {
-      showAppNotice("Conversación creada. Actualiza la lista.");
+      showAppNotice("Conversación creada. Inténtalo de nuevo.");
     }
 
   } catch (error) {
@@ -866,18 +873,26 @@ async function handleUserSelection(event) {
 // 7. CARGAR CONVERSACIONES
 // ==========================================
 
-async function loadConversations() {
+async function loadConversations(options = {}) {
   const list = document.getElementById("conversation-list");
 
   if (!list || !currentUser) return;
 
-  list.innerHTML = `
-    <div class="empty-conversations">
-      <div class="empty-icon">✉</div>
-      <h3>Cargando conversaciones...</h3>
-      <p>Un momento, por favor.</p>
-    </div>
-  `;
+  const silent = options.silent === true;
+  const requestNumber = ++conversationLoadRequest;
+
+  // Solo mostrar "Cargando" durante la carga inicial.
+  // En las actualizaciones automáticas conservamos la lista visible.
+
+  if (!silent && allConversations.length === 0) {
+    list.innerHTML = `
+      <div class="empty-conversations">
+        <div class="empty-icon">✉</div>
+        <h3>Cargando conversaciones...</h3>
+        <p>Un momento, por favor.</p>
+      </div>
+    `;
+  }
 
   try {
     const { data, error } = await supabaseClient.rpc(
@@ -945,6 +960,13 @@ async function loadConversations() {
       })
     );
 
+    // Evitar que una respuesta antigua sobrescriba una más reciente.
+
+    if (
+      requestNumber !== conversationLoadRequest ||
+      !currentUser
+    ) return;
+
     allConversations = detailedConversations.sort((a, b) => {
       const dateA = new Date(
         a.lastMessage?.created_at || a.createdAt
@@ -962,6 +984,12 @@ async function loadConversations() {
   } catch (error) {
     console.error("Error cargando conversaciones:", error);
 
+    if (requestNumber !== conversationLoadRequest) return;
+
+    if (silent && allConversations.length > 0) {
+      return;
+    }
+
     list.innerHTML = `
       <div class="empty-conversations">
         <div class="empty-icon">!</div>
@@ -975,7 +1003,7 @@ async function loadConversations() {
 
     document
       .getElementById("retry-conversations")
-      ?.addEventListener("click", loadConversations);
+      ?.addEventListener("click", () => loadConversations());
   }
 }
 
@@ -1134,6 +1162,10 @@ async function openConversation(conversation) {
 
   activeConversation = conversation;
 
+  // Invalidar cualquier carga anterior.
+
+  messageLoadRequest++;
+
   const panel = document.getElementById("chat-main-panel");
 
   if (!panel) return;
@@ -1225,8 +1257,6 @@ async function openConversation(conversation) {
   });
 
   await loadConversationMessages();
-
-  subscribeToConversation(conversation.id);
 }
 
 // ==========================================
@@ -1236,9 +1266,14 @@ async function openConversation(conversation) {
 function closeConversation() {
   activeConversation = null;
 
+  // Invalidar cargas que pertenezcan al chat anterior.
+
+  messageLoadRequest++;
+
   document.body.classList.remove("chat-view-open");
 
-  removeRealtimeSubscription();
+  // No cerrar Realtime global: debe seguir activo
+  // aunque el usuario vuelva a la pantalla principal.
 
   const panel = document.getElementById("chat-main-panel");
 
@@ -1258,20 +1293,14 @@ function closeConversation() {
 // ==========================================
 
 async function loadConversationMessages() {
-  if (!activeConversation || loadingMessages) return;
-
-  loadingMessages = true;
+  if (!activeConversation) return;
 
   const conversationId = activeConversation.id;
+  const requestNumber = ++messageLoadRequest;
+
   const container = document.getElementById("chat-messages");
 
-  if (!container) {
-    loadingMessages = false;
-    return;
-  }
-
-  container.innerHTML =
-    '<p class="chat-loading">Cargando mensajes...</p>';
+  if (!container) return;
 
   try {
     const { data, error } = await supabaseClient.rpc(
@@ -1286,6 +1315,7 @@ async function loadConversationMessages() {
     if (error) throw error;
 
     if (
+      requestNumber !== messageLoadRequest ||
       !activeConversation ||
       activeConversation.id !== conversationId
     ) return;
@@ -1297,7 +1327,10 @@ async function loadConversationMessages() {
   } catch (error) {
     console.error("Error cargando mensajes:", error);
 
-    if (container.isConnected) {
+    if (
+      requestNumber === messageLoadRequest &&
+      container.isConnected
+    ) {
       container.innerHTML = `
         <div class="chat-error">
           <p>No se pudieron cargar los mensajes.</p>
@@ -1311,9 +1344,6 @@ async function loadConversationMessages() {
         .getElementById("retry-messages")
         ?.addEventListener("click", loadConversationMessages);
     }
-
-  } finally {
-    loadingMessages = false;
   }
 }
 
@@ -1368,10 +1398,14 @@ async function handleSendMessage(event) {
   event.preventDefault();
 
   if (!activeConversation || !currentUser) return;
+  if (sendingMessage) return;
 
   const input = document.getElementById("chat-message-input");
   const button = document.getElementById("chat-send-button");
   const status = document.getElementById("chat-send-status");
+  const container = document.getElementById("chat-messages");
+
+  if (!input || !button || !status || !container) return;
 
   const content = input.value.trim();
 
@@ -1383,9 +1417,40 @@ async function handleSendMessage(event) {
   }
 
   const conversationId = activeConversation.id;
+  const temporaryId =
+    "pending-" + Date.now() + "-" + Math.random().toString(36).slice(2);
 
+  sendingMessage = true;
+
+  const previousScrollHeight = container.scrollHeight;
+
+  // Quitar el mensaje de conversación vacía si existe.
+
+  const emptyMessage = container.querySelector(".chat-empty");
+
+  if (emptyMessage) {
+    container.innerHTML = "";
+  }
+
+  // Mostrar el mensaje inmediatamente.
+
+  const messageElement = document.createElement("article");
+
+  messageElement.className = "message-row own-message";
+  messageElement.dataset.messageId = temporaryId;
+
+  messageElement.innerHTML = `
+    <div class="message-bubble">
+      <p>${escapeHTML(content)}</p>
+      <time>Enviando...</time>
+    </div>
+  `;
+
+  container.appendChild(messageElement);
+  container.scrollTop = container.scrollHeight;
+
+  input.value = "";
   button.disabled = true;
-  input.disabled = true;
   status.textContent = "Enviando...";
 
   try {
@@ -1399,28 +1464,71 @@ async function handleSendMessage(event) {
 
     if (error) throw error;
 
+    // Si el usuario cambió de conversación mientras se enviaba,
+    // no modificar la pantalla de la conversación nueva.
+
     if (
       !activeConversation ||
       activeConversation.id !== conversationId
     ) return;
 
-    input.value = "";
-    status.textContent = "";
+    status.textContent = "Enviado";
 
-    await loadConversationMessages();
-    await loadConversations();
+    // Reemplazar el mensaje temporal con el mensaje confirmado
+    // por Supabase.
+
+    loadConversationMessages();
+
+    // Actualizar la vista previa de la lista sin bloquear
+    // la interfaz del chat.
+
+    loadConversations({ silent: true });
 
     input.focus();
+
+    setTimeout(() => {
+      const currentStatus =
+        document.getElementById("chat-send-status");
+
+      if (currentStatus) {
+        currentStatus.textContent = "";
+      }
+    }, 1200);
 
   } catch (error) {
     console.error("Error enviando mensaje:", error);
 
+    // El envío falló: quitar el mensaje temporal.
+
+    messageElement.remove();
+
+    // Restaurar el texto solo si el usuario no ha escrito
+    // otro mensaje en el campo.
+
+    if (!input.value.trim()) {
+      input.value = content;
+    }
+
     status.textContent =
-      "No se pudo enviar: " + (error.message || "Inténtalo de nuevo.");
+      "No se pudo enviar: " +
+      (error.message || "Inténtalo de nuevo.");
+
+    if (container.children.length === 0) {
+      container.innerHTML = `
+        <div class="chat-empty">
+          <div class="empty-icon">✉</div>
+          <h3>Esta conversación está vacía</h3>
+          <p>Envía el primer mensaje para comenzar.</p>
+        </div>
+      `;
+    }
 
   } finally {
-    if (button.isConnected) button.disabled = false;
-    if (input.isConnected) input.disabled = false;
+    sendingMessage = false;
+
+    if (button.isConnected) {
+      button.disabled = false;
+    }
   }
 }
 
@@ -1428,40 +1536,63 @@ async function handleSendMessage(event) {
 // 15. ACTUALIZACIÓN EN TIEMPO REAL
 // ==========================================
 
-function subscribeToConversation(conversationId) {
+function subscribeToGlobalUpdates() {
   removeRealtimeSubscription();
 
-  activeRealtimeChannel = supabaseClient
-    .channel("chat-" + conversationId)
+  if (!currentUser) return;
+
+  globalRealtimeChannel = supabaseClient
+    .channel("chatg9-global-" + currentUser.id)
+
     .on(
       "postgres_changes",
       {
         event: "INSERT",
         schema: "public",
-        table: "messages",
-        filter: "conversation_id=eq." + conversationId
+        table: "messages"
       },
-      async () => {
+      payload => {
+        const message = payload.new;
+
+        if (!message) return;
+
+        // Si el mensaje pertenece a la conversación abierta,
+        // actualizar su historial.
+
         if (
           activeConversation &&
-          activeConversation.id === conversationId
+          activeConversation.id === message.conversation_id
         ) {
-          await loadConversationMessages();
-          await loadConversations();
+          loadConversationMessages();
         }
+
+        // Actualizar la lista de conversaciones en segundo plano.
+
+        loadConversations({ silent: true });
       }
     )
+
     .subscribe(status => {
+      console.log("Estado de actualización:", status);
+
       if (status === "CHANNEL_ERROR") {
-        console.error("No se pudo conectar al canal de mensajes.");
+        console.error(
+          "Error conectando con las actualizaciones en tiempo real."
+        );
+      }
+
+      if (status === "TIMED_OUT") {
+        console.warn(
+          "La conexión de tiempo real tardó demasiado en responder."
+        );
       }
     });
 }
 
 function removeRealtimeSubscription() {
-  if (activeRealtimeChannel) {
-    supabaseClient.removeChannel(activeRealtimeChannel);
-    activeRealtimeChannel = null;
+  if (globalRealtimeChannel) {
+    supabaseClient.removeChannel(globalRealtimeChannel);
+    globalRealtimeChannel = null;
   }
 }
 
@@ -1596,6 +1727,9 @@ async function handleLogout() {
   allConversations = [];
   activeConversation = null;
   selectedUserId = null;
+
+  messageLoadRequest++;
+  conversationLoadRequest++;
 
   document.body.classList.remove("chat-view-open");
 
