@@ -674,7 +674,7 @@ async function handleUserSearch(event) {
 
   const results = document.getElementById("user-search-results");
 
-  if (!results) return;
+  if (!results || !currentUser) return;
 
   const requestNumber = ++userSearchRequest;
 
@@ -689,11 +689,13 @@ async function handleUserSearch(event) {
   results.innerHTML = "<p>Buscando usuarios...</p>";
 
   try {
+    // Incluimos también la cuenta actual.
+    // Ya no excluimos currentUser.id.
+
     const { data, error } = await supabaseClient
       .from("profiles")
       .select("id, username, display_name, avatar_url")
       .ilike("username", `%${term}%`)
-      .neq("id", currentUser.id)
       .order("username", { ascending: true })
       .limit(20);
 
@@ -710,55 +712,65 @@ async function handleUserSearch(event) {
       return;
     }
 
-    results.innerHTML = users.map(user => `
-      <button
-        type="button"
-        data-user-id="${escapeHTML(user.id)}"
-        style="
-          display:flex;
-          align-items:center;
-          gap:12px;
-          width:100%;
-          padding:12px 8px;
-          margin-bottom:6px;
-          border:0;
-          border-bottom:1px solid #eee9f3;
-          background:transparent;
-          color:inherit;
-          text-align:left;
-          cursor:pointer;
-          border-radius:8px;
-        ">
+    results.innerHTML = users.map(user => {
+      const isCurrentUser = user.id === currentUser.id;
 
-        <span style="
-          display:flex;
-          align-items:center;
-          justify-content:center;
-          width:42px;
-          height:42px;
-          flex-shrink:0;
-          border-radius:50%;
-          background:#eee7fa;
-          color:#7952c7;
-          font-weight:700;
-        ">
-          ${escapeHTML(getInitial(user.display_name || user.username))}
-        </span>
+      const name = user.display_name || user.username;
 
-        <span style="
-          display:flex;
-          flex-direction:column;
-          gap:3px;
-          min-width:0;
-        ">
-          <strong>${escapeHTML(user.display_name || "Usuario")}</strong>
-          <span style="font-size:13px;opacity:.7">
-            @${escapeHTML(user.username)}
+      return `
+        <button
+          type="button"
+          ${isCurrentUser ? "disabled" : `data-user-id="${escapeHTML(user.id)}"`}
+          style="
+            display:flex;
+            align-items:center;
+            gap:12px;
+            width:100%;
+            padding:12px 8px;
+            margin-bottom:6px;
+            border:0;
+            border-bottom:1px solid #eee9f3;
+            background:${isCurrentUser ? "rgba(121,82,199,.08)" : "transparent"};
+            color:inherit;
+            text-align:left;
+            cursor:${isCurrentUser ? "default" : "pointer"};
+            border-radius:8px;
+            opacity:${isCurrentUser ? ".85" : "1"};
+          ">
+
+          <span style="
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            width:42px;
+            height:42px;
+            flex-shrink:0;
+            border-radius:50%;
+            background:#eee7fa;
+            color:#7952c7;
+            font-weight:700;
+          ">
+            ${escapeHTML(getInitial(name))}
           </span>
-        </span>
 
-      </button>
-    `).join("");
+          <span style="
+            display:flex;
+            flex-direction:column;
+            gap:3px;
+            min-width:0;
+          ">
+            <strong>
+              ${escapeHTML(name)}${isCurrentUser ? " (Tú)" : ""}
+            </strong>
+
+            <span style="font-size:13px;opacity:.7">
+              @${escapeHTML(user.username)}
+            </span>
+          </span>
+
+        </button>
+      `;
+    }).join("");
 
   } catch (error) {
     if (requestNumber !== userSearchRequest) return;
