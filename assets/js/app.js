@@ -11,7 +11,7 @@ const SUPABASE_URL =
   "https://nyyjhskkivkfirjtylgr.supabase.co";
 
 const SUPABASE_KEY =
-  "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGakS";
+  "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGak";
 
 const APP_URL =
   "https://gammyg9g.github.io/ChatG9/";
@@ -25,6 +25,9 @@ let currentUser = null;
 let allConversations = [];
 let activeConversationFilter = "all";
 let conversationSearchTerm = "";
+
+let userSearchRequest = 0;
+let selectedUserId = null;
 
 // ==========================================
 // 2. PANTALLA DE AUTENTICACIÓN
@@ -388,7 +391,7 @@ async function renderSignedInScreen(user) {
 
           <div class="conversation-list" id="conversation-list">
             <div class="empty-conversations">
-              <div class="empty-icon" aria-hidden="true">✉</div>
+              <div class="empty-icon">✉</div>
               <h3>Cargando conversaciones...</h3>
               <p>Un momento, por favor.</p>
             </div>
@@ -463,6 +466,95 @@ async function renderSignedInScreen(user) {
 
     </main>
 
+    <!-- VENTANA DE BÚSQUEDA DE USUARIOS -->
+
+    <div
+      id="user-search-modal"
+      hidden
+      style="
+        position:fixed;
+        inset:0;
+        z-index:1000;
+        background:rgba(20,15,30,.55);
+        padding:16px;
+        align-items:center;
+        justify-content:center;
+      ">
+
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-search-title"
+        style="
+          width:100%;
+          max-width:430px;
+          max-height:85vh;
+          overflow:auto;
+          background:var(--surface,#fff);
+          color:var(--text,#24212b);
+          border-radius:18px;
+          padding:22px;
+          box-shadow:0 15px 50px rgba(0,0,0,.2);
+        ">
+
+        <div style="
+          display:flex;
+          align-items:center;
+          justify-content:space-between;
+          gap:12px;
+          margin-bottom:16px;
+        ">
+          <h2 id="user-search-title" style="margin:0">
+            Nuevo mensaje
+          </h2>
+
+          <button
+            type="button"
+            id="close-user-search"
+            aria-label="Cerrar"
+            style="
+              border:0;
+              background:transparent;
+              font-size:25px;
+              cursor:pointer;
+              color:inherit;
+            ">
+            ×
+          </button>
+        </div>
+
+        <p style="margin-top:0">
+          Busca a una persona por su nombre de usuario.
+        </p>
+
+        <input
+          type="search"
+          id="user-search-input"
+          placeholder="Escribe un nombre de usuario..."
+          autocomplete="off"
+          maxlength="20"
+          style="
+            box-sizing:border-box;
+            width:100%;
+            padding:13px;
+            border:1px solid #d9d3e3;
+            border-radius:10px;
+            font-size:16px;
+            margin-bottom:12px;
+          "
+        >
+
+        <div
+          id="user-search-results"
+          role="status"
+          aria-live="polite"
+          style="min-height:50px">
+          <p>Escribe al menos 2 caracteres para buscar.</p>
+        </div>
+
+      </section>
+    </div>
+
     <div class="account-menu" id="account-menu" hidden>
       <div class="account-menu-heading">
         <strong>${escapeHTML(displayName)}</strong>
@@ -489,11 +581,31 @@ async function renderSignedInScreen(user) {
 
   document
     .getElementById("new-chat-button")
-    .addEventListener("click", showNewChatNotice);
+    .addEventListener("click", openUserSearch);
 
   document
     .getElementById("welcome-new-chat")
-    .addEventListener("click", showNewChatNotice);
+    .addEventListener("click", openUserSearch);
+
+  document
+    .getElementById("close-user-search")
+    .addEventListener("click", closeUserSearch);
+
+  document
+    .getElementById("user-search-modal")
+    .addEventListener("click", event => {
+      if (event.target.id === "user-search-modal") {
+        closeUserSearch();
+      }
+    });
+
+  document
+    .getElementById("user-search-input")
+    .addEventListener("input", handleUserSearch);
+
+  document
+    .getElementById("user-search-results")
+    .addEventListener("click", handleUserSelection);
 
   document
     .getElementById("groups-button")
@@ -515,7 +627,223 @@ async function renderSignedInScreen(user) {
 }
 
 // ==========================================
-// 7. CARGAR CONVERSACIONES DESDE SUPABASE
+// 7. ABRIR Y CERRAR BÚSQUEDA DE USUARIOS
+// ==========================================
+
+function openUserSearch() {
+  const modal = document.getElementById("user-search-modal");
+  const input = document.getElementById("user-search-input");
+  const results = document.getElementById("user-search-results");
+
+  if (!modal || !input || !results) return;
+
+  modal.hidden = false;
+  modal.style.display = "flex";
+
+  input.value = "";
+  results.innerHTML =
+    "<p>Escribe al menos 2 caracteres para buscar.</p>";
+
+  selectedUserId = null;
+  userSearchRequest++;
+
+  input.focus();
+}
+
+function closeUserSearch() {
+  const modal = document.getElementById("user-search-modal");
+
+  if (!modal) return;
+
+  modal.hidden = true;
+  modal.style.display = "none";
+
+  selectedUserId = null;
+  userSearchRequest++;
+}
+
+// ==========================================
+// 8. BUSCAR USUARIOS EN PROFILES
+// ==========================================
+
+async function handleUserSearch(event) {
+  const term = event.target.value
+    .trim()
+    .replace(/^@/, "")
+    .toLowerCase();
+
+  const results = document.getElementById("user-search-results");
+
+  if (!results) return;
+
+  const requestNumber = ++userSearchRequest;
+
+  selectedUserId = null;
+
+  if (term.length < 2) {
+    results.innerHTML =
+      "<p>Escribe al menos 2 caracteres para buscar.</p>";
+    return;
+  }
+
+  results.innerHTML = "<p>Buscando usuarios...</p>";
+
+  try {
+    const { data, error } = await supabaseClient
+      .from("profiles")
+      .select("id, username, display_name, avatar_url")
+      .ilike("username", `%${term}%`)
+      .neq("id", currentUser.id)
+      .order("username", { ascending: true })
+      .limit(20);
+
+    if (requestNumber !== userSearchRequest) return;
+
+    if (error) throw error;
+
+    const users = data || [];
+
+    if (users.length === 0) {
+      results.innerHTML = `
+        <p>No encontramos usuarios con ese nombre.</p>
+      `;
+      return;
+    }
+
+    results.innerHTML = users.map(user => `
+      <button
+        type="button"
+        data-user-id="${escapeHTML(user.id)}"
+        style="
+          display:flex;
+          align-items:center;
+          gap:12px;
+          width:100%;
+          padding:12px 8px;
+          margin-bottom:6px;
+          border:0;
+          border-bottom:1px solid #eee9f3;
+          background:transparent;
+          color:inherit;
+          text-align:left;
+          cursor:pointer;
+          border-radius:8px;
+        ">
+
+        <span style="
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          width:42px;
+          height:42px;
+          flex-shrink:0;
+          border-radius:50%;
+          background:#eee7fa;
+          color:#7952c7;
+          font-weight:700;
+        ">
+          ${escapeHTML(getInitial(user.display_name || user.username))}
+        </span>
+
+        <span style="
+          display:flex;
+          flex-direction:column;
+          gap:3px;
+          min-width:0;
+        ">
+          <strong>${escapeHTML(user.display_name || "Usuario")}</strong>
+          <span style="font-size:13px;opacity:.7">
+            @${escapeHTML(user.username)}
+          </span>
+        </span>
+
+      </button>
+    `).join("");
+
+  } catch (error) {
+    if (requestNumber !== userSearchRequest) return;
+
+    console.error("Error buscando usuarios:", error);
+
+    results.innerHTML = `
+      <p>No se pudo completar la búsqueda.</p>
+      <p style="font-size:13px;opacity:.7">
+        ${escapeHTML(error.message || "Comprueba tu conexión.")}
+      </p>
+    `;
+  }
+}
+
+// ==========================================
+// 9. SELECCIONAR USUARIO Y CREAR CONVERSACIÓN
+// ==========================================
+
+async function handleUserSelection(event) {
+  const button = event.target.closest("[data-user-id]");
+
+  if (!button || !currentUser) return;
+
+  const userId = button.dataset.userId;
+
+  if (!userId || userId === currentUser.id) return;
+
+  if (selectedUserId) return;
+
+  selectedUserId = userId;
+
+  const results = document.getElementById("user-search-results");
+
+  if (results) {
+    results.innerHTML = "<p>Creando conversación...</p>";
+  }
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "create_conversation",
+      {
+        p_type: "private",
+        p_name: null,
+        p_member_ids: [userId]
+      }
+    );
+
+    if (error) throw error;
+
+    if (!data) {
+      throw new Error(
+        "Supabase no devolvió el identificador de la conversación."
+      );
+    }
+
+    closeUserSearch();
+
+    await loadConversations();
+
+    showAppNotice(
+      "Conversación creada. Ya aparece en tu lista."
+    );
+
+  } catch (error) {
+    console.error("Error creando conversación:", error);
+
+    selectedUserId = null;
+
+    if (results) {
+      results.innerHTML = `
+        <p>No se pudo crear la conversación.</p>
+        <p style="font-size:13px;opacity:.7">
+          ${escapeHTML(error.message || "Inténtalo de nuevo.")}
+        </p>
+        <button type="button" data-user-id="${escapeHTML(userId)}">
+          Intentar de nuevo
+        </button>
+      `;
+    }
+  }
+}
+
+// ==========================================
+// 10. CARGAR CONVERSACIONES DESDE SUPABASE
 // ==========================================
 
 async function loadConversations() {
@@ -632,7 +960,7 @@ async function loadConversations() {
 }
 
 // ==========================================
-// 8. RESOLVER FOTO DE PERFIL
+// 11. RESOLVER FOTO DE PERFIL
 // ==========================================
 
 async function resolveAvatarUrl(avatarUrl) {
@@ -658,7 +986,7 @@ async function resolveAvatarUrl(avatarUrl) {
 }
 
 // ==========================================
-// 9. DIBUJAR LISTA DE CONVERSACIONES
+// 12. DIBUJAR LISTA DE CONVERSACIONES
 // ==========================================
 
 function renderConversationList() {
@@ -774,7 +1102,7 @@ function renderConversationList() {
 }
 
 // ==========================================
-// 10. FILTROS Y BÚSQUEDA
+// 13. FILTROS Y BÚSQUEDA DE CONVERSACIONES
 // ==========================================
 
 function setConversationFilter(filter) {
@@ -797,7 +1125,7 @@ function handleConversationSearch(event) {
 }
 
 // ==========================================
-// 11. FECHAS E INICIALES
+// 14. FECHAS E INICIALES
 // ==========================================
 
 function getInitial(value) {
@@ -845,7 +1173,7 @@ function formatConversationDate(value) {
 }
 
 // ==========================================
-// 12. MENÚ DE CUENTA
+// 15. MENÚ DE CUENTA
 // ==========================================
 
 function toggleAccountMenu() {
@@ -857,7 +1185,7 @@ function toggleAccountMenu() {
 }
 
 // ==========================================
-// 13. AVISOS
+// 16. AVISOS
 // ==========================================
 
 function showAppNotice(message) {
@@ -870,13 +1198,11 @@ function showAppNotice(message) {
 }
 
 function showNewChatNotice() {
-  showAppNotice(
-    "La creación de conversaciones será el siguiente paso de desarrollo."
-  );
+  openUserSearch();
 }
 
 // ==========================================
-// 14. CERRAR SESIÓN
+// 17. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
@@ -893,12 +1219,13 @@ async function handleLogout() {
 
   currentUser = null;
   allConversations = [];
+  selectedUserId = null;
 
   renderAuthScreen("login");
 }
 
 // ==========================================
-// 15. PROTEGER TEXTO HTML
+// 18. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
@@ -916,7 +1243,7 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 16. INICIAR APLICACIÓN
+// 19. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
@@ -958,7 +1285,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 17. EJECUTAR
+// 20. EJECUTAR
 // ==========================================
 
 document.addEventListener(
