@@ -126,42 +126,36 @@ body {
   }
 }
 
-/* MOBILE */
-
-@media (max-width: 600px) {
-
-  #app-header {
-    height: 65px;
-    padding: 0 22px;
-  }
-
-  #app-header h1 {
-    font-size: 24px;
-  }
-
-  #app-content {
-    padding: 22px 16px;
-  }
-
-  .welcome-screen {
-    padding: 42px 22px;
-    border-radius: 20px;
-  }
-
-  .welcome-screen h2 {
-    font-size: 25px;
-  }
-
-}
-
-
 /* ==========================================
    ChatG9 - Autenticación
    ========================================== */
 
 .auth-screen {
+  width: 100%;
   max-width: 460px;
+  padding: 45px 35px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  animation: appear 0.5s ease;
 }
+
+.auth-screen h2 {
+  margin-bottom: 10px;
+  color: var(--text);
+  font-size: 27px;
+  font-weight: 750;
+}
+
+.auth-screen > p {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* PESTAÑAS */
 
 .auth-tabs {
   display: flex;
@@ -244,7 +238,37 @@ body {
   transform: translateY(-1px);
 }
 
-#auth-submit:disabled {
+#auth-submit:disabled,
+#logout-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}
+
+/* BOTÓN REENVIAR CONFIRMACIÓN */
+
+#resend-confirmation {
+  width: 100%;
+  min-height: 45px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--primary);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+#resend-confirmation:hover {
+  background: var(--primary);
+  color: white;
+  transform: translateY(-1px);
+}
+
+#resend-confirmation:disabled {
   opacity: 0.6;
   cursor: wait;
   transform: none;
@@ -257,14 +281,45 @@ body {
   margin-top: 15px;
   color: var(--text-muted);
   font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-/* MÓVILES */
+/* ==========================================
+   MÓVILES
+   ========================================== */
 
 @media (max-width: 600px) {
+
+  #app-header {
+    height: 65px;
+    padding: 0 22px;
+  }
+
+  #app-header h1 {
+    font-size: 24px;
+  }
+
+  #app-content {
+    padding: 22px 16px;
+  }
+
+  .welcome-screen {
+    padding: 42px 22px;
+    border-radius: 20px;
+  }
+
+  .welcome-screen h2 {
+    font-size: 25px;
+  }
+
   .auth-screen {
     padding: 35px 22px;
+    border-radius: 20px;
+  }
+
+  .auth-screen h2 {
+    font-size: 24px;
   }
 
   .auth-tabs button {
@@ -275,4 +330,3 @@ body {
     min-height: 47px;
   }
 }
-
