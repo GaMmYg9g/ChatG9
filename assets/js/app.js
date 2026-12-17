@@ -29,8 +29,13 @@ let conversationSearchTerm = "";
 let userSearchRequest = 0;
 let selectedUserId = null;
 
+let activeConversation = null;
+let activeRealtimeChannel = null;
+let welcomePanelHTML = "";
+let loadingMessages = false;
+
 // ==========================================
-// 2. PANTALLA DE AUTENTICACIÓN
+// 2. AUTENTICACIÓN
 // ==========================================
 
 function renderAuthScreen(mode = "login") {
@@ -139,10 +144,6 @@ function renderAuthScreen(mode = "login") {
     .addEventListener("click", resendConfirmation);
 }
 
-// ==========================================
-// 3. REGISTRO E INICIO DE SESIÓN
-// ==========================================
-
 async function handleAuth(event) {
   event.preventDefault();
 
@@ -231,10 +232,6 @@ async function handleAuth(event) {
   }
 }
 
-// ==========================================
-// 4. REENVIAR CONFIRMACIÓN
-// ==========================================
-
 async function resendConfirmation() {
   const email = document.getElementById("email").value.trim();
   const message = document.getElementById("auth-message");
@@ -274,7 +271,7 @@ async function resendConfirmation() {
 }
 
 // ==========================================
-// 5. GUARDAR PERFIL
+// 3. GUARDAR PERFIL
 // ==========================================
 
 async function saveUserProfile(user) {
@@ -299,11 +296,12 @@ async function saveUserProfile(user) {
 }
 
 // ==========================================
-// 6. PANTALLA PRINCIPAL
+// 4. PANTALLA PRINCIPAL
 // ==========================================
 
 async function renderSignedInScreen(user) {
   currentUser = user;
+  activeConversation = null;
 
   const app = document.getElementById("app");
 
@@ -421,7 +419,7 @@ async function renderSignedInScreen(user) {
 
         </aside>
 
-        <section class="chat-welcome-panel">
+        <section class="chat-welcome-panel" id="chat-main-panel">
 
           <div class="welcome-decoration decoration-one"></div>
           <div class="welcome-decoration decoration-two"></div>
@@ -466,7 +464,7 @@ async function renderSignedInScreen(user) {
 
     </main>
 
-    <!-- VENTANA DE BÚSQUEDA DE USUARIOS -->
+    <!-- BÚSQUEDA DE USUARIOS -->
 
     <div
       id="user-search-modal"
@@ -567,6 +565,9 @@ async function renderSignedInScreen(user) {
     </div>
   `;
 
+  welcomePanelHTML =
+    document.getElementById("chat-main-panel").innerHTML;
+
   document
     .getElementById("logout-button")
     .addEventListener("click", handleLogout);
@@ -623,11 +624,25 @@ async function renderSignedInScreen(user) {
     .getElementById("conversation-search")
     .addEventListener("input", handleConversationSearch);
 
+  document
+    .getElementById("conversation-list")
+    .addEventListener("click", event => {
+      const item = event.target.closest("[data-conversation-id]");
+
+      if (!item) return;
+
+      const conversation = allConversations.find(
+        item => item.id === item.dataset.conversationId
+      );
+
+      if (conversation) openConversation(conversation);
+    });
+
   await loadConversations();
 }
 
 // ==========================================
-// 7. ABRIR Y CERRAR BÚSQUEDA DE USUARIOS
+// 5. BÚSQUEDA DE USUARIOS
 // ==========================================
 
 function openUserSearch() {
@@ -662,10 +677,6 @@ function closeUserSearch() {
   userSearchRequest++;
 }
 
-// ==========================================
-// 8. BUSCAR USUARIOS EN PROFILES
-// ==========================================
-
 async function handleUserSearch(event) {
   const term = event.target.value
     .trim()
@@ -689,9 +700,6 @@ async function handleUserSearch(event) {
   results.innerHTML = "<p>Buscando usuarios...</p>";
 
   try {
-    // Incluimos también la cuenta actual.
-    // Ya no excluimos currentUser.id.
-
     const { data, error } = await supabaseClient
       .from("profiles")
       .select("id, username, display_name, avatar_url")
@@ -714,13 +722,13 @@ async function handleUserSearch(event) {
 
     results.innerHTML = users.map(user => {
       const isCurrentUser = user.id === currentUser.id;
-
       const name = user.display_name || user.username;
 
       return `
         <button
           type="button"
           ${isCurrentUser ? "disabled" : `data-user-id="${escapeHTML(user.id)}"`}
+          class="user-result-button"
           style="
             display:flex;
             align-items:center;
@@ -738,18 +746,7 @@ async function handleUserSearch(event) {
             opacity:${isCurrentUser ? ".85" : "1"};
           ">
 
-          <span style="
-            display:flex;
-            align-items:center;
-            justify-content:center;
-            width:42px;
-            height:42px;
-            flex-shrink:0;
-            border-radius:50%;
-            background:#eee7fa;
-            color:#7952c7;
-            font-weight:700;
-          ">
+          <span class="conversation-avatar-fallback">
             ${escapeHTML(getInitial(name))}
           </span>
 
@@ -787,7 +784,7 @@ async function handleUserSearch(event) {
 }
 
 // ==========================================
-// 9. SELECCIONAR USUARIO Y CREAR CONVERSACIÓN
+// 6. CREAR CONVERSACIÓN PRIVADA
 // ==========================================
 
 async function handleUserSelection(event) {
@@ -798,7 +795,6 @@ async function handleUserSelection(event) {
   const userId = button.dataset.userId;
 
   if (!userId || userId === currentUser.id) return;
-
   if (selectedUserId) return;
 
   selectedUserId = userId;
@@ -831,9 +827,15 @@ async function handleUserSelection(event) {
 
     await loadConversations();
 
-    showAppNotice(
-      "Conversación creada. Ya aparece en tu lista."
+    const conversation = allConversations.find(
+      item => item.id === data
     );
+
+    if (conversation) {
+      await openConversation(conversation);
+    } else {
+      showAppNotice("Conversación creada. Actualiza la lista.");
+    }
 
   } catch (error) {
     console.error("Error creando conversación:", error);
@@ -855,7 +857,7 @@ async function handleUserSelection(event) {
 }
 
 // ==========================================
-// 10. CARGAR CONVERSACIONES DESDE SUPABASE
+// 7. CARGAR CONVERSACIONES
 // ==========================================
 
 async function loadConversations() {
@@ -972,7 +974,7 @@ async function loadConversations() {
 }
 
 // ==========================================
-// 11. RESOLVER FOTO DE PERFIL
+// 8. RESOLVER AVATAR
 // ==========================================
 
 async function resolveAvatarUrl(avatarUrl) {
@@ -998,7 +1000,7 @@ async function resolveAvatarUrl(avatarUrl) {
 }
 
 // ==========================================
-// 12. DIBUJAR LISTA DE CONVERSACIONES
+// 9. DIBUJAR LISTA DE CONVERSACIONES
 // ==========================================
 
 function renderConversationList() {
@@ -1038,8 +1040,7 @@ function renderConversationList() {
         "Cuando tengas conversaciones, aparecerán aquí.";
     } else if (conversationSearchTerm) {
       heading = "No encontramos resultados";
-      description =
-        "Prueba con otro nombre o palabra.";
+      description = "Prueba con otro nombre o palabra.";
     } else {
       heading = "Todavía no hay grupos";
       description =
@@ -1083,13 +1084,16 @@ function renderConversationList() {
       ? formatConversationDate(conversation.lastMessage.created_at)
       : formatConversationDate(conversation.createdAt);
 
-    const typeLabel =
-      conversation.type === "group" ? "Grupo" : "";
+    const selected =
+      activeConversation?.id === conversation.id ? "active" : "";
 
     return `
       <article
-        class="conversation-item"
-        data-conversation-id="${escapeHTML(conversation.id)}">
+        class="conversation-item ${selected}"
+        data-conversation-id="${escapeHTML(conversation.id)}"
+        tabindex="0"
+        role="button"
+        aria-label="Abrir conversación con ${escapeHTML(conversation.title)}">
 
         <div class="conversation-avatar">
           ${avatar}
@@ -1103,7 +1107,9 @@ function renderConversationList() {
 
           <div class="conversation-item-bottom">
             <span>${escapeHTML(
-              typeLabel ? typeLabel + " · " + preview : preview
+              conversation.type === "group"
+                ? "Grupo · " + preview
+                : preview
             )}</span>
           </div>
         </div>
@@ -1114,7 +1120,347 @@ function renderConversationList() {
 }
 
 // ==========================================
-// 13. FILTROS Y BÚSQUEDA DE CONVERSACIONES
+// 10. ABRIR CONVERSACIÓN
+// ==========================================
+
+async function openConversation(conversation) {
+  if (!conversation || !currentUser) return;
+
+  activeConversation = conversation;
+
+  const panel = document.getElementById("chat-main-panel");
+
+  if (!panel) return;
+
+  document.body.classList.add("chat-view-open");
+
+  renderConversationList();
+
+  panel.innerHTML = `
+    <section class="chat-window">
+
+      <header class="chat-window-header">
+
+        <button
+          type="button"
+          class="chat-back-button"
+          id="chat-back-button"
+          aria-label="Volver a conversaciones">
+          ←
+        </button>
+
+        <div class="chat-window-avatar">
+          ${
+            conversation.avatarUrl
+              ? `<img src="${escapeHTML(conversation.avatarUrl)}" alt="">`
+              : escapeHTML(getInitial(conversation.title))
+          }
+        </div>
+
+        <div class="chat-window-contact">
+          <strong>${escapeHTML(conversation.title)}</strong>
+          <span>
+            ${conversation.type === "group"
+              ? "Grupo"
+              : conversation.username
+                ? "@" + escapeHTML(conversation.username)
+                : "Conversación privada"}
+          </span>
+        </div>
+
+      </header>
+
+      <div
+        class="chat-messages"
+        id="chat-messages"
+        aria-live="polite">
+        <p class="chat-loading">Cargando mensajes...</p>
+      </div>
+
+      <form class="chat-composer" id="chat-composer">
+
+        <textarea
+          id="chat-message-input"
+          placeholder="Escribe un mensaje..."
+          maxlength="5000"
+          rows="1"
+          required
+        ></textarea>
+
+        <button
+          type="submit"
+          id="chat-send-button"
+          aria-label="Enviar mensaje">
+          ➤
+        </button>
+
+      </form>
+
+      <p class="chat-send-status" id="chat-send-status" role="status"></p>
+
+    </section>
+  `;
+
+  document
+    .getElementById("chat-back-button")
+    .addEventListener("click", closeConversation);
+
+  document
+    .getElementById("chat-composer")
+    .addEventListener("submit", handleSendMessage);
+
+  const input = document.getElementById("chat-message-input");
+
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      document.getElementById("chat-composer").requestSubmit();
+    }
+  });
+
+  await loadConversationMessages();
+
+  subscribeToConversation(conversation.id);
+}
+
+// ==========================================
+// 11. CERRAR CONVERSACIÓN
+// ==========================================
+
+function closeConversation() {
+  activeConversation = null;
+
+  document.body.classList.remove("chat-view-open");
+
+  removeRealtimeSubscription();
+
+  const panel = document.getElementById("chat-main-panel");
+
+  if (panel) {
+    panel.innerHTML = welcomePanelHTML;
+  }
+
+  renderConversationList();
+
+  document
+    .getElementById("welcome-new-chat")
+    ?.addEventListener("click", openUserSearch);
+}
+
+// ==========================================
+// 12. CARGAR HISTORIAL DE MENSAJES
+// ==========================================
+
+async function loadConversationMessages() {
+  if (!activeConversation || loadingMessages) return;
+
+  loadingMessages = true;
+
+  const conversationId = activeConversation.id;
+  const container = document.getElementById("chat-messages");
+
+  if (!container) {
+    loadingMessages = false;
+    return;
+  }
+
+  container.innerHTML =
+    '<p class="chat-loading">Cargando mensajes...</p>';
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "get_conversation_messages",
+      {
+        p_conversation_id: conversationId,
+        p_limit: 100,
+        p_before: null
+      }
+    );
+
+    if (error) throw error;
+
+    if (
+      !activeConversation ||
+      activeConversation.id !== conversationId
+    ) return;
+
+    const messages = (data || []).slice().reverse();
+
+    renderMessages(messages);
+
+  } catch (error) {
+    console.error("Error cargando mensajes:", error);
+
+    if (container.isConnected) {
+      container.innerHTML = `
+        <div class="chat-error">
+          <p>No se pudieron cargar los mensajes.</p>
+          <button type="button" id="retry-messages">
+            Reintentar
+          </button>
+        </div>
+      `;
+
+      document
+        .getElementById("retry-messages")
+        ?.addEventListener("click", loadConversationMessages);
+    }
+
+  } finally {
+    loadingMessages = false;
+  }
+}
+
+// ==========================================
+// 13. MOSTRAR MENSAJES
+// ==========================================
+
+function renderMessages(messages) {
+  const container = document.getElementById("chat-messages");
+
+  if (!container) return;
+
+  if (!messages || messages.length === 0) {
+    container.innerHTML = `
+      <div class="chat-empty">
+        <div class="empty-icon">✉</div>
+        <h3>Esta conversación está vacía</h3>
+        <p>Envía el primer mensaje para comenzar.</p>
+      </div>
+    `;
+
+    return;
+  }
+
+  container.innerHTML = messages.map(message => {
+    const ownMessage = message.sender_id === currentUser.id;
+
+    return `
+      <article class="message-row ${ownMessage ? "own-message" : "received-message"}">
+
+        <div class="message-bubble">
+          <p>${escapeHTML(message.content)}</p>
+
+          <time>
+            ${escapeHTML(formatMessageTime(message.created_at))}
+            ${message.edited_at ? " · Editado" : ""}
+          </time>
+        </div>
+
+      </article>
+    `;
+  }).join("");
+
+  container.scrollTop = container.scrollHeight;
+}
+
+// ==========================================
+// 14. ENVIAR MENSAJE
+// ==========================================
+
+async function handleSendMessage(event) {
+  event.preventDefault();
+
+  if (!activeConversation || !currentUser) return;
+
+  const input = document.getElementById("chat-message-input");
+  const button = document.getElementById("chat-send-button");
+  const status = document.getElementById("chat-send-status");
+
+  const content = input.value.trim();
+
+  if (!content) return;
+
+  if (content.length > 5000) {
+    status.textContent = "El mensaje es demasiado largo.";
+    return;
+  }
+
+  const conversationId = activeConversation.id;
+
+  button.disabled = true;
+  input.disabled = true;
+  status.textContent = "Enviando...";
+
+  try {
+    const { error } = await supabaseClient.rpc(
+      "send_message",
+      {
+        p_conversation_id: conversationId,
+        p_content: content
+      }
+    );
+
+    if (error) throw error;
+
+    if (
+      !activeConversation ||
+      activeConversation.id !== conversationId
+    ) return;
+
+    input.value = "";
+    status.textContent = "";
+
+    await loadConversationMessages();
+    await loadConversations();
+
+    input.focus();
+
+  } catch (error) {
+    console.error("Error enviando mensaje:", error);
+
+    status.textContent =
+      "No se pudo enviar: " + (error.message || "Inténtalo de nuevo.");
+
+  } finally {
+    if (button.isConnected) button.disabled = false;
+    if (input.isConnected) input.disabled = false;
+  }
+}
+
+// ==========================================
+// 15. ACTUALIZACIÓN EN TIEMPO REAL
+// ==========================================
+
+function subscribeToConversation(conversationId) {
+  removeRealtimeSubscription();
+
+  activeRealtimeChannel = supabaseClient
+    .channel("chat-" + conversationId)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "messages",
+        filter: "conversation_id=eq." + conversationId
+      },
+      async () => {
+        if (
+          activeConversation &&
+          activeConversation.id === conversationId
+        ) {
+          await loadConversationMessages();
+          await loadConversations();
+        }
+      }
+    )
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR") {
+        console.error("No se pudo conectar al canal de mensajes.");
+      }
+    });
+}
+
+function removeRealtimeSubscription() {
+  if (activeRealtimeChannel) {
+    supabaseClient.removeChannel(activeRealtimeChannel);
+    activeRealtimeChannel = null;
+  }
+}
+
+// ==========================================
+// 16. FILTROS Y BÚSQUEDA
 // ==========================================
 
 function setConversationFilter(filter) {
@@ -1137,7 +1483,7 @@ function handleConversationSearch(event) {
 }
 
 // ==========================================
-// 14. FECHAS E INICIALES
+// 17. FECHAS E INICIALES
 // ==========================================
 
 function getInitial(value) {
@@ -1184,8 +1530,21 @@ function formatConversationDate(value) {
   });
 }
 
+function formatMessageTime(value) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return date.toLocaleTimeString("es", {
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
 // ==========================================
-// 15. MENÚ DE CUENTA
+// 18. MENÚ DE CUENTA Y AVISOS
 // ==========================================
 
 function toggleAccountMenu() {
@@ -1195,10 +1554,6 @@ function toggleAccountMenu() {
 
   menu.hidden = !menu.hidden;
 }
-
-// ==========================================
-// 16. AVISOS
-// ==========================================
 
 function showAppNotice(message) {
   const notice = document.getElementById("app-notice");
@@ -1214,10 +1569,12 @@ function showNewChatNotice() {
 }
 
 // ==========================================
-// 17. CERRAR SESIÓN
+// 19. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
+  removeRealtimeSubscription();
+
   const { error } = await supabaseClient.auth.signOut();
 
   if (error) {
@@ -1231,13 +1588,16 @@ async function handleLogout() {
 
   currentUser = null;
   allConversations = [];
+  activeConversation = null;
   selectedUserId = null;
+
+  document.body.classList.remove("chat-view-open");
 
   renderAuthScreen("login");
 }
 
 // ==========================================
-// 18. PROTEGER TEXTO HTML
+// 20. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
@@ -1255,7 +1615,7 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 19. INICIAR APLICACIÓN
+// 21. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
@@ -1297,7 +1657,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 20. EJECUTAR
+// 22. EJECUTAR
 // ==========================================
 
 document.addEventListener(
