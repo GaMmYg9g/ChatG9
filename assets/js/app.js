@@ -624,18 +624,24 @@ async function renderSignedInScreen(user) {
     .getElementById("conversation-search")
     .addEventListener("input", handleConversationSearch);
 
+  // CORRECCIÓN: ABRIR CONVERSACIONES DESDE LA LISTA
+
   document
     .getElementById("conversation-list")
     .addEventListener("click", event => {
-      const item = event.target.closest("[data-conversation-id]");
-
-      if (!item) return;
-
-      const conversation = allConversations.find(
-        item => item.id === item.dataset.conversationId
+      const clickedItem = event.target.closest(
+        "[data-conversation-id]"
       );
 
-      if (conversation) openConversation(conversation);
+      if (!clickedItem) return;
+
+      const conversation = allConversations.find(
+        chat => chat.id === clickedItem.dataset.conversationId
+      );
+
+      if (conversation) {
+        openConversation(conversation);
+      }
     });
 
   await loadConversations();
