@@ -21,6 +21,11 @@ const supabaseClient = window.supabase.createClient(
   SUPABASE_KEY
 );
 
+let currentUser = null;
+let allConversations = [];
+let activeConversationFilter = "all";
+let conversationSearchTerm = "";
+
 // ==========================================
 // 2. PANTALLA DE AUTENTICACIÓN
 // ==========================================
@@ -45,16 +50,12 @@ function renderAuthScreen(mode = "login") {
         <p>Tu espacio para conversar y compartir.</p>
 
         <div class="auth-tabs">
-          <button
-            type="button"
-            id="login-tab"
+          <button type="button" id="login-tab"
             class="${mode === "login" ? "active" : ""}">
             Iniciar sesión
           </button>
 
-          <button
-            type="button"
-            id="register-tab"
+          <button type="button" id="register-tab"
             class="${mode === "register" ? "active" : ""}">
             Crear cuenta
           </button>
@@ -110,9 +111,7 @@ function renderAuthScreen(mode = "login") {
 
         </form>
 
-        <button
-          type="button"
-          id="resend-confirmation">
+        <button type="button" id="resend-confirmation">
           Reenviar confirmación
         </button>
 
@@ -192,9 +191,7 @@ async function handleAuth(event) {
         }
       });
 
-      if (result.error) {
-        throw result.error;
-      }
+      if (result.error) throw result.error;
 
       if (result.data.session) {
         await saveUserProfile(result.data.user);
@@ -210,9 +207,7 @@ async function handleAuth(event) {
         password
       });
 
-      if (result.error) {
-        throw result.error;
-      }
+      if (result.error) throw result.error;
 
       await saveUserProfile(result.data.user);
       await renderSignedInScreen(result.data.user);
@@ -229,9 +224,7 @@ async function handleAuth(event) {
   } finally {
     const button = document.getElementById("auth-submit");
 
-    if (button) {
-      button.disabled = false;
-    }
+    if (button) button.disabled = false;
   }
 }
 
@@ -261,9 +254,7 @@ async function resendConfirmation() {
       }
     });
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     message.textContent =
       "Solicitud enviada. Revisa tu correo electrónico.";
@@ -291,9 +282,7 @@ async function saveUserProfile(user) {
   const username = user.user_metadata?.username;
   const displayName = user.user_metadata?.display_name;
 
-  if (!username || !displayName) {
-    return;
-  }
+  if (!username || !displayName) return;
 
   const { error } = await supabaseClient.rpc(
     "set_my_profile",
@@ -303,16 +292,16 @@ async function saveUserProfile(user) {
     }
   );
 
-  if (error) {
-    throw error;
-  }
+  if (error) throw error;
 }
 
 // ==========================================
-// 6. PANTALLA PRINCIPAL DE CHATG9
+// 6. PANTALLA PRINCIPAL
 // ==========================================
 
 async function renderSignedInScreen(user) {
+  currentUser = user;
+
   const app = document.getElementById("app");
 
   const displayName =
@@ -321,10 +310,7 @@ async function renderSignedInScreen(user) {
   const username =
     user.user_metadata?.username || "";
 
-  const initial = displayName
-    .trim()
-    .charAt(0)
-    .toUpperCase() || "U";
+  const initial = getInitial(displayName);
 
   app.innerHTML = `
     <header id="app-header" class="chat-header">
@@ -385,9 +371,13 @@ async function renderSignedInScreen(user) {
           </label>
 
           <div class="conversation-filter">
-            <button type="button" class="filter-button active">
+            <button
+              type="button"
+              class="filter-button active"
+              id="all-conversations-button">
               Todos
             </button>
+
             <button
               type="button"
               class="filter-button"
@@ -397,15 +387,11 @@ async function renderSignedInScreen(user) {
           </div>
 
           <div class="conversation-list" id="conversation-list">
-
             <div class="empty-conversations">
               <div class="empty-icon" aria-hidden="true">✉</div>
-              <h3>Tu espacio está listo</h3>
-              <p>
-                Cuando tengas conversaciones, aparecerán aquí.
-              </p>
+              <h3>Cargando conversaciones...</h3>
+              <p>Un momento, por favor.</p>
             </div>
-
           </div>
 
           <div class="sidebar-footer">
@@ -511,37 +497,373 @@ async function renderSignedInScreen(user) {
 
   document
     .getElementById("groups-button")
-    .addEventListener("click", showGroupsNotice);
+    .addEventListener("click", () => {
+      setConversationFilter("groups");
+    });
+
+  document
+    .getElementById("all-conversations-button")
+    .addEventListener("click", () => {
+      setConversationFilter("all");
+    });
 
   document
     .getElementById("conversation-search")
     .addEventListener("input", handleConversationSearch);
+
+  await loadConversations();
 }
 
 // ==========================================
-// 7. MENÚ DE CUENTA
+// 7. CARGAR CONVERSACIONES DESDE SUPABASE
+// ==========================================
+
+async function loadConversations() {
+  const list = document.getElementById("conversation-list");
+
+  if (!list || !currentUser) return;
+
+  list.innerHTML = `
+    <div class="empty-conversations">
+      <div class="empty-icon">✉</div>
+      <h3>Cargando conversaciones...</h3>
+      <p>Un momento, por favor.</p>
+    </div>
+  `;
+
+  try {
+    const { data, error } = await supabaseClient.rpc(
+      "get_my_conversations"
+    );
+
+    if (error) throw error;
+
+    const conversations = data || [];
+
+    const detailedConversations = await Promise.all(
+      conversations.map(async conversation => {
+        const [membersResult, messagesResult] = await Promise.all([
+          supabaseClient.rpc("get_conversation_members", {
+            p_conversation_id: conversation.conversation_id
+          }),
+
+          supabaseClient.rpc("get_conversation_messages", {
+            p_conversation_id: conversation.conversation_id,
+            p_limit: 1,
+            p_before: null
+          })
+        ]);
+
+        if (membersResult.error) throw membersResult.error;
+        if (messagesResult.error) throw messagesResult.error;
+
+        const members = membersResult.data || [];
+        const messages = messagesResult.data || [];
+
+        const otherMember = members.find(
+          member => member.user_id !== currentUser.id
+        );
+
+        const lastMessage = messages[0] || null;
+
+        let title;
+        let avatarUrl = "";
+
+        if (conversation.conversation_type === "group") {
+          title = conversation.conversation_name || "Grupo";
+        } else {
+          title =
+            otherMember?.display_name ||
+            (otherMember?.username
+              ? "@" + otherMember.username
+              : "Conversación privada");
+
+          if (otherMember?.avatar_url) {
+            avatarUrl = await resolveAvatarUrl(
+              otherMember.avatar_url
+            );
+          }
+        }
+
+        return {
+          id: conversation.conversation_id,
+          type: conversation.conversation_type,
+          title,
+          username: otherMember?.username || "",
+          avatarUrl,
+          lastMessage,
+          createdAt: conversation.created_at
+        };
+      })
+    );
+
+    allConversations = detailedConversations.sort((a, b) => {
+      const dateA = new Date(
+        a.lastMessage?.created_at || a.createdAt
+      ).getTime();
+
+      const dateB = new Date(
+        b.lastMessage?.created_at || b.createdAt
+      ).getTime();
+
+      return dateB - dateA;
+    });
+
+    renderConversationList();
+
+  } catch (error) {
+    console.error("Error cargando conversaciones:", error);
+
+    list.innerHTML = `
+      <div class="empty-conversations">
+        <div class="empty-icon">!</div>
+        <h3>No se pudieron cargar</h3>
+        <p>${escapeHTML(error.message || "Comprueba tu conexión.")}</p>
+        <button type="button" id="retry-conversations">
+          Reintentar
+        </button>
+      </div>
+    `;
+
+    document
+      .getElementById("retry-conversations")
+      ?.addEventListener("click", loadConversations);
+  }
+}
+
+// ==========================================
+// 8. RESOLVER FOTO DE PERFIL
+// ==========================================
+
+async function resolveAvatarUrl(avatarUrl) {
+  if (!avatarUrl) return "";
+
+  if (/^https?:\/\//i.test(avatarUrl)) {
+    return avatarUrl;
+  }
+
+  const path = avatarUrl.replace(/^avatars\//, "");
+
+  const { data, error } = await supabaseClient
+    .storage
+    .from("avatars")
+    .createSignedUrl(path, 3600);
+
+  if (error) {
+    console.warn("No se pudo cargar un avatar:", error);
+    return "";
+  }
+
+  return data?.signedUrl || "";
+}
+
+// ==========================================
+// 9. DIBUJAR LISTA DE CONVERSACIONES
+// ==========================================
+
+function renderConversationList() {
+  const list = document.getElementById("conversation-list");
+
+  if (!list) return;
+
+  let filtered = [...allConversations];
+
+  if (activeConversationFilter === "groups") {
+    filtered = filtered.filter(
+      conversation => conversation.type === "group"
+    );
+  }
+
+  if (conversationSearchTerm) {
+    const term = conversationSearchTerm.toLowerCase();
+
+    filtered = filtered.filter(conversation => {
+      return (
+        conversation.title.toLowerCase().includes(term) ||
+        conversation.username.toLowerCase().includes(term) ||
+        (conversation.lastMessage?.content || "")
+          .toLowerCase()
+          .includes(term)
+      );
+    });
+  }
+
+  if (filtered.length === 0) {
+    let heading;
+    let description;
+
+    if (allConversations.length === 0) {
+      heading = "Tu espacio está listo";
+      description =
+        "Cuando tengas conversaciones, aparecerán aquí.";
+    } else if (conversationSearchTerm) {
+      heading = "No encontramos resultados";
+      description =
+        "Prueba con otro nombre o palabra.";
+    } else {
+      heading = "Todavía no hay grupos";
+      description =
+        "Cuando formes parte de un grupo, aparecerá aquí.";
+    }
+
+    list.innerHTML = `
+      <div class="empty-conversations">
+        <div class="empty-icon">✉</div>
+        <h3>${escapeHTML(heading)}</h3>
+        <p>${escapeHTML(description)}</p>
+      </div>
+    `;
+
+    return;
+  }
+
+  list.innerHTML = filtered.map(conversation => {
+    const initial = getInitial(conversation.title);
+
+    const avatar = conversation.avatarUrl
+      ? `
+        <img
+          class="conversation-avatar-image"
+          src="${escapeHTML(conversation.avatarUrl)}"
+          alt=""
+          loading="lazy"
+        >
+      `
+      : `
+        <span class="conversation-avatar-fallback">
+          ${escapeHTML(initial)}
+        </span>
+      `;
+
+    const preview = conversation.lastMessage
+      ? conversation.lastMessage.content
+      : "Sin mensajes todavía";
+
+    const date = conversation.lastMessage
+      ? formatConversationDate(conversation.lastMessage.created_at)
+      : formatConversationDate(conversation.createdAt);
+
+    const typeLabel =
+      conversation.type === "group" ? "Grupo" : "";
+
+    return `
+      <article
+        class="conversation-item"
+        data-conversation-id="${escapeHTML(conversation.id)}">
+
+        <div class="conversation-avatar">
+          ${avatar}
+        </div>
+
+        <div class="conversation-item-content">
+          <div class="conversation-item-top">
+            <strong>${escapeHTML(conversation.title)}</strong>
+            <time>${escapeHTML(date)}</time>
+          </div>
+
+          <div class="conversation-item-bottom">
+            <span>${escapeHTML(
+              typeLabel ? typeLabel + " · " + preview : preview
+            )}</span>
+          </div>
+        </div>
+
+      </article>
+    `;
+  }).join("");
+}
+
+// ==========================================
+// 10. FILTROS Y BÚSQUEDA
+// ==========================================
+
+function setConversationFilter(filter) {
+  activeConversationFilter = filter;
+
+  document
+    .getElementById("all-conversations-button")
+    ?.classList.toggle("active", filter === "all");
+
+  document
+    .getElementById("groups-button")
+    ?.classList.toggle("active", filter === "groups");
+
+  renderConversationList();
+}
+
+function handleConversationSearch(event) {
+  conversationSearchTerm = event.target.value.trim();
+  renderConversationList();
+}
+
+// ==========================================
+// 11. FECHAS E INICIALES
+// ==========================================
+
+function getInitial(value) {
+  return String(value || "U")
+    .trim()
+    .charAt(0)
+    .toUpperCase() || "U";
+}
+
+function formatConversationDate(value) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  const now = new Date();
+
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+
+  if (sameDay) {
+    return date.toLocaleTimeString("es", {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  const isYesterday =
+    date.getFullYear() === yesterday.getFullYear() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getDate() === yesterday.getDate();
+
+  if (isYesterday) return "Ayer";
+
+  return date.toLocaleDateString("es", {
+    day: "2-digit",
+    month: "short"
+  });
+}
+
+// ==========================================
+// 12. MENÚ DE CUENTA
 // ==========================================
 
 function toggleAccountMenu() {
   const menu = document.getElementById("account-menu");
 
-  if (!menu) {
-    return;
-  }
+  if (!menu) return;
 
   menu.hidden = !menu.hidden;
 }
 
 // ==========================================
-// 8. AVISOS DE FUNCIONES EN CONSTRUCCIÓN
+// 13. AVISOS
 // ==========================================
 
 function showAppNotice(message) {
   const notice = document.getElementById("app-notice");
 
-  if (!notice) {
-    return;
-  }
+  if (!notice) return;
 
   notice.textContent = message;
   notice.classList.add("visible");
@@ -553,57 +875,30 @@ function showNewChatNotice() {
   );
 }
 
-function showGroupsNotice() {
-  showAppNotice(
-    "La sección de grupos estará disponible en una próxima etapa."
-  );
-}
-
 // ==========================================
-// 9. BUSCADOR DE CONVERSACIONES
-// ==========================================
-
-function handleConversationSearch(event) {
-  const search = event.target.value.trim();
-  const emptyState = document.querySelector(".empty-conversations");
-
-  if (!emptyState) {
-    return;
-  }
-
-  if (search) {
-    emptyState.querySelector("h3").textContent =
-      "Todavía no hay conversaciones";
-
-    emptyState.querySelector("p").textContent =
-      "Cuando existan conversaciones, podrás buscarlas aquí.";
-  } else {
-    emptyState.querySelector("h3").textContent =
-      "Tu espacio está listo";
-
-    emptyState.querySelector("p").textContent =
-      "Cuando tengas conversaciones, aparecerán aquí.";
-  }
-}
-
-// ==========================================
-// 10. CERRAR SESIÓN
+// 14. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
   const { error } = await supabaseClient.auth.signOut();
 
   if (error) {
-    showAppNotice("No se pudo cerrar sesión. Inténtalo de nuevo.");
+    showAppNotice(
+      "No se pudo cerrar sesión. Inténtalo de nuevo."
+    );
+
     console.error("Error al cerrar sesión:", error);
     return;
   }
+
+  currentUser = null;
+  allConversations = [];
 
   renderAuthScreen("login");
 }
 
 // ==========================================
-// 11. PROTEGER TEXTO HTML
+// 15. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
@@ -621,7 +916,7 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 12. INICIAR APLICACIÓN
+// 16. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
@@ -633,9 +928,7 @@ async function startApp() {
       error
     } = await supabaseClient.auth.getSession();
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     if (session && session.user) {
       await saveUserProfile(session.user);
@@ -665,7 +958,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 13. EJECUTAR
+// 17. EJECUTAR
 // ==========================================
 
 document.addEventListener(
