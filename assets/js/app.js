@@ -2831,3 +2831,447 @@ renderSignedInScreen = async function(user) {
 // FIN DE SELECCIÓN MÚLTIPLE
 // ==========================================
 
+
+// ==========================================
+// 29. SELECCIÓN MÚLTIPLE DE MENSAJES
+// ==========================================
+
+let selectedMessageIds = new Set();
+let messageSelectionMode = false;
+
+let messageLongPressTimer = null;
+let suppressNextMessageClick = false;
+
+const MESSAGE_LONG_PRESS_DELAY = 550;
+
+// Guardamos las funciones originales.
+const originalRenderMessages = renderMessages;
+const originalOpenConversation = openConversation;
+
+// ==========================================
+// 29.1. PREPARAR LA BARRA DE SELECCIÓN
+// ==========================================
+
+function ensureMessageSelectionUI() {
+  const container = document.getElementById("chat-messages");
+
+  if (!container) return;
+
+  let toolbar = document.getElementById(
+    "message-selection-toolbar"
+  );
+
+  if (!toolbar) {
+    toolbar = document.createElement("div");
+
+    toolbar.id = "message-selection-toolbar";
+
+    toolbar.style.cssText = `
+      display:none;
+      align-items:center;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      gap:10px;
+      padding:12px;
+      margin:10px 0;
+      border-radius:12px;
+      background:var(--primary-light, #EEE7FA);
+      color:var(--text, #292532);
+    `;
+
+    toolbar.innerHTML = `
+      <strong id="message-selection-count">
+        0 mensajes seleccionados
+      </strong>
+
+      <div style="
+        display:flex;
+        align-items:center;
+        gap:8px;
+      ">
+
+        <button
+          type="button"
+          id="cancel-message-selection"
+          style="
+            border:0;
+            background:transparent;
+            color:inherit;
+            padding:9px;
+            cursor:pointer;
+            font-weight:600;
+          ">
+          Cancelar
+        </button>
+
+        <button
+          type="button"
+          id="delete-selected-messages"
+          style="
+            border:0;
+            border-radius:9px;
+            padding:9px 13px;
+            background:var(--primary, #7952C7);
+            color:white;
+            cursor:pointer;
+            font-weight:600;
+          ">
+          Eliminar para mí
+        </button>
+
+      </div>
+    `;
+
+    container.parentNode.insertBefore(toolbar, container);
+
+    document
+      .getElementById("cancel-message-selection")
+      .addEventListener("click", cancelMessageSelection);
+
+    document
+      .getElementById("delete-selected-messages")
+      .addEventListener("click", deleteSelectedMessages);
+  }
+
+  updateMessageSelectionUI();
+}
+
+// ==========================================
+// 29.2. ACTUALIZAR LA SELECCIÓN VISUAL
+// ==========================================
+
+function updateMessageSelectionUI() {
+  const toolbar = document.getElementById(
+    "message-selection-toolbar"
+  );
+
+  const count = document.getElementById(
+    "message-selection-count"
+  );
+
+  const deleteButton = document.getElementById(
+    "delete-selected-messages"
+  );
+
+  if (toolbar) {
+    toolbar.style.display = messageSelectionMode
+      ? "flex"
+      : "none";
+  }
+
+  if (count) {
+    const total = selectedMessageIds.size;
+
+    count.textContent =
+      total === 1
+        ? "1 mensaje seleccionado"
+        : total + " mensajes seleccionados";
+  }
+
+  if (deleteButton) {
+    deleteButton.disabled = selectedMessageIds.size === 0;
+
+    deleteButton.style.opacity =
+      selectedMessageIds.size === 0 ? ".5" : "1";
+  }
+
+  document
+    .querySelectorAll("#chat-messages .message-row")
+    .forEach(item => {
+      const selected = selectedMessageIds.has(
+        item.dataset.messageId
+      );
+
+      item.classList.toggle("message-selected", selected);
+
+      item.setAttribute(
+        "aria-pressed",
+        selected ? "true" : "false"
+      );
+
+      item.style.outline = selected
+        ? "2px solid var(--primary, #7952C7)"
+        : "";
+
+      item.style.outlineOffset = selected ? "-2px" : "";
+
+      item.style.borderRadius = selected ? "12px" : "";
+      item.style.background = selected
+        ? "var(--primary-light, #EEE7FA)"
+        : "";
+    });
+}
+
+// ==========================================
+// 29.3. SELECCIONAR Y CANCELAR
+// ==========================================
+
+function startMessageSelection(messageId) {
+  if (!messageId || messageId.startsWith("pending-")) return;
+
+  messageSelectionMode = true;
+  selectedMessageIds.add(messageId);
+
+  updateMessageSelectionUI();
+}
+
+function toggleMessageSelection(messageId) {
+  if (!messageId || messageId.startsWith("pending-")) return;
+
+  if (selectedMessageIds.has(messageId)) {
+    selectedMessageIds.delete(messageId);
+  } else {
+    selectedMessageIds.add(messageId);
+  }
+
+  if (selectedMessageIds.size === 0) {
+    messageSelectionMode = false;
+  }
+
+  updateMessageSelectionUI();
+}
+
+function cancelMessageSelection() {
+  clearTimeout(messageLongPressTimer);
+
+  messageLongPressTimer = null;
+  suppressNextMessageClick = false;
+
+  selectedMessageIds.clear();
+  messageSelectionMode = false;
+
+  updateMessageSelectionUI();
+}
+
+// ==========================================
+// 29.4. DETECTAR PULSACIÓN PROLONGADA
+// ==========================================
+
+function setupMessageSelectionEvents() {
+  const container = document.getElementById("chat-messages");
+
+  if (
+    !container ||
+    container.dataset.selectionEventsReady === "true"
+  ) {
+    return;
+  }
+
+  container.dataset.selectionEventsReady = "true";
+
+  container.addEventListener("pointerdown", event => {
+    if (!event.isPrimary) return;
+
+    const item = event.target.closest(".message-row");
+
+    if (!item || !container.contains(item)) return;
+
+    if (messageSelectionMode) return;
+
+    const messageId = item.dataset.messageId;
+
+    if (!messageId || messageId.startsWith("pending-")) return;
+
+    clearTimeout(messageLongPressTimer);
+
+    messageLongPressTimer = setTimeout(() => {
+      suppressNextMessageClick = true;
+      startMessageSelection(messageId);
+    }, MESSAGE_LONG_PRESS_DELAY);
+  });
+
+  document.addEventListener("pointerup", () => {
+    clearTimeout(messageLongPressTimer);
+    messageLongPressTimer = null;
+  }, true);
+
+  document.addEventListener("pointercancel", () => {
+    clearTimeout(messageLongPressTimer);
+    messageLongPressTimer = null;
+  }, true);
+
+  container.addEventListener("contextmenu", event => {
+    if (messageSelectionMode) {
+      event.preventDefault();
+    }
+  });
+
+  // Capturar los clics antes del controlador original.
+  container.addEventListener("click", event => {
+    const item = event.target.closest(".message-row");
+
+    if (suppressNextMessageClick) {
+      suppressNextMessageClick = false;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      return;
+    }
+
+    if (!messageSelectionMode || !item) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    toggleMessageSelection(item.dataset.messageId);
+
+  }, true);
+
+  // Escape cancela la selección.
+  document.addEventListener("keydown", event => {
+    if (
+      event.key === "Escape" &&
+      messageSelectionMode
+    ) {
+      cancelMessageSelection();
+    }
+  });
+}
+
+// ==========================================
+// 29.5. ELIMINAR MENSAJES SELECCIONADOS
+// ==========================================
+
+async function deleteSelectedMessages() {
+  if (!currentUser || !activeConversation) return;
+
+  const messageIds = [...selectedMessageIds];
+
+  if (messageIds.length === 0) return;
+
+  const confirmed = window.confirm(
+    messageIds.length === 1
+      ? "¿Eliminar este mensaje solo para ti? La otra persona seguirá viéndolo."
+      : "¿Eliminar los " + messageIds.length +
+        " mensajes seleccionados solo para ti? La otra persona seguirá viéndolos."
+  );
+
+  if (!confirmed) return;
+
+  const conversationId = activeConversation.id;
+
+  const button = document.getElementById(
+    "delete-selected-messages"
+  );
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Eliminando...";
+  }
+
+  const successfulIds = [];
+  const failedIds = [];
+
+  try {
+    for (const messageId of messageIds) {
+      try {
+        const { error } = await supabaseClient.rpc(
+          "delete_message_for_me",
+          {
+            p_message_id: messageId
+          }
+        );
+
+        if (error) throw error;
+
+        successfulIds.push(messageId);
+
+      } catch (error) {
+        console.error(
+          "No se pudo eliminar el mensaje:",
+          messageId,
+          error
+        );
+
+        failedIds.push(messageId);
+      }
+    }
+
+    selectedMessageIds = new Set(failedIds);
+    messageSelectionMode = failedIds.length > 0;
+
+    if (
+      activeConversation &&
+      activeConversation.id === conversationId
+    ) {
+      await loadConversationMessages();
+
+      if (activeConversation) {
+        await markConversationRead(conversationId);
+      }
+
+      await loadConversations({ silent: true });
+    }
+
+    if (failedIds.length === 0) {
+      showAppNotice(
+        successfulIds.length === 1
+          ? "Mensaje eliminado para tu cuenta."
+          : successfulIds.length +
+            " mensajes eliminados para tu cuenta."
+      );
+
+    } else {
+      showAppNotice(
+        successfulIds.length +
+        " eliminados. No se pudieron eliminar " +
+        failedIds.length +
+        ". Puedes volver a intentarlo."
+      );
+    }
+
+  } catch (error) {
+    console.error(
+      "Error eliminando mensajes seleccionados:",
+      error
+    );
+
+    showAppNotice(
+      "Ocurrió un error al eliminar los mensajes."
+    );
+
+  } finally {
+    if (button && button.isConnected) {
+      button.disabled = false;
+      button.textContent = "Eliminar para mí";
+    }
+
+    updateMessageSelectionUI();
+  }
+}
+
+// ==========================================
+// 29.6. ADAPTAR EL RENDERIZADO DE MENSAJES
+// ==========================================
+
+renderMessages = function(messages) {
+  originalRenderMessages(messages);
+
+  // Eliminamos los botones individuales anteriores.
+  document
+    .querySelectorAll(
+      "#chat-messages .message-delete-button"
+    )
+    .forEach(button => button.remove());
+
+  ensureMessageSelectionUI();
+  updateMessageSelectionUI();
+};
+
+// ==========================================
+// 29.7. PREPARAR CADA CONVERSACIÓN
+// ==========================================
+
+openConversation = async function(conversation) {
+  cancelMessageSelection();
+
+  await originalOpenConversation(conversation);
+
+  ensureMessageSelectionUI();
+  setupMessageSelectionEvents();
+};
+
+// ==========================================
+// FIN DE SELECCIÓN MÚLTIPLE DE MENSAJES
+// ==========================================
