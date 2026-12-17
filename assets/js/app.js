@@ -36,12 +36,15 @@ function renderAuthScreen(mode = "login") {
     <main id="app-content">
       <section class="auth-screen">
 
-        <h2>Bienvenido a ChatG9</h2>
+        <div class="auth-brand">
+          <div class="auth-brand-icon">C9</div>
+          <span>Conecta. Conversa. Comparte.</span>
+        </div>
 
-        <p>Conecta. Conversa. Comparte.</p>
+        <h2>Bienvenido a ChatG9</h2>
+        <p>Tu espacio para conversar y compartir.</p>
 
         <div class="auth-tabs">
-
           <button
             type="button"
             id="login-tab"
@@ -55,7 +58,6 @@ function renderAuthScreen(mode = "login") {
             class="${mode === "register" ? "active" : ""}">
             Crear cuenta
           </button>
-
         </div>
 
         <form id="auth-form">
@@ -68,6 +70,7 @@ function renderAuthScreen(mode = "login") {
                   id="display-name"
                   placeholder="Nombre para mostrar"
                   maxlength="40"
+                  autocomplete="name"
                   required
                 >
 
@@ -78,6 +81,7 @@ function renderAuthScreen(mode = "login") {
                   minlength="3"
                   maxlength="20"
                   pattern="[a-zA-Z0-9_]{3,20}"
+                  autocomplete="username"
                   required
                 >
               `
@@ -100,9 +104,7 @@ function renderAuthScreen(mode = "login") {
             required
           >
 
-          <button
-            type="submit"
-            id="auth-submit">
+          <button type="submit" id="auth-submit">
             ${mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
           </button>
 
@@ -114,27 +116,21 @@ function renderAuthScreen(mode = "login") {
           Reenviar confirmación
         </button>
 
-        <p id="auth-message"></p>
+        <p id="auth-message" role="status" aria-live="polite"></p>
 
       </section>
     </main>
   `;
 
-  document
-    .getElementById("login-tab")
-    .addEventListener("click", () => {
-      renderAuthScreen("login");
-    });
+  document.getElementById("login-tab").addEventListener("click", () => {
+    renderAuthScreen("login");
+  });
 
-  document
-    .getElementById("register-tab")
-    .addEventListener("click", () => {
-      renderAuthScreen("register");
-    });
+  document.getElementById("register-tab").addEventListener("click", () => {
+    renderAuthScreen("register");
+  });
 
-  document
-    .getElementById("auth-form")
-    .addEventListener("submit", handleAuth);
+  document.getElementById("auth-form").addEventListener("submit", handleAuth);
 
   document
     .getElementById("resend-confirmation")
@@ -148,20 +144,13 @@ function renderAuthScreen(mode = "login") {
 async function handleAuth(event) {
   event.preventDefault();
 
-  const message =
-    document.getElementById("auth-message");
+  const message = document.getElementById("auth-message");
+  const submitButton = document.getElementById("auth-submit");
 
-  const submitButton =
-    document.getElementById("auth-submit");
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
 
-  const email =
-    document.getElementById("email").value.trim();
-
-  const password =
-    document.getElementById("password").value;
-
-  const isRegister =
-    Boolean(document.getElementById("username"));
+  const isRegister = Boolean(document.getElementById("username"));
 
   message.textContent = "Procesando...";
   submitButton.disabled = true;
@@ -170,13 +159,14 @@ async function handleAuth(event) {
     let result;
 
     if (isRegister) {
+      const displayName = document
+        .getElementById("display-name")
+        .value.trim();
 
-      const displayName =
-        document.getElementById("display-name").value.trim();
-
-      const username =
-        document.getElementById("username")
-          .value.trim().toLowerCase();
+      const username = document
+        .getElementById("username")
+        .value.trim()
+        .toLowerCase();
 
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
         throw new Error(
@@ -184,10 +174,7 @@ async function handleAuth(event) {
         );
       }
 
-      if (
-        displayName.length < 1 ||
-        displayName.length > 40
-      ) {
+      if (displayName.length < 1 || displayName.length > 40) {
         throw new Error(
           "El nombre debe tener entre 1 y 40 caracteres."
         );
@@ -218,7 +205,6 @@ async function handleAuth(event) {
       }
 
     } else {
-
       result = await supabaseClient.auth.signInWithPassword({
         email,
         password
@@ -233,14 +219,15 @@ async function handleAuth(event) {
     }
 
   } catch (error) {
+    const currentMessage = document.getElementById("auth-message");
 
-    message.textContent =
-      error.message || "Ocurrió un error.";
+    if (currentMessage) {
+      currentMessage.textContent =
+        error.message || "Ocurrió un error.";
+    }
 
   } finally {
-
-    const button =
-      document.getElementById("auth-submit");
+    const button = document.getElementById("auth-submit");
 
     if (button) {
       button.disabled = false;
@@ -253,19 +240,12 @@ async function handleAuth(event) {
 // ==========================================
 
 async function resendConfirmation() {
-
-  const email =
-    document.getElementById("email").value.trim();
-
-  const message =
-    document.getElementById("auth-message");
-
-  const button =
-    document.getElementById("resend-confirmation");
+  const email = document.getElementById("email").value.trim();
+  const message = document.getElementById("auth-message");
+  const button = document.getElementById("resend-confirmation");
 
   if (!email) {
-    message.textContent =
-      "Escribe primero tu correo electrónico.";
+    message.textContent = "Escribe primero tu correo electrónico.";
     return;
   }
 
@@ -273,15 +253,13 @@ async function resendConfirmation() {
   message.textContent = "Solicitando reenvío...";
 
   try {
-
-    const { error } =
-      await supabaseClient.auth.resend({
-        type: "signup",
-        email,
-        options: {
-          emailRedirectTo: APP_URL
-        }
-      });
+    const { error } = await supabaseClient.auth.resend({
+      type: "signup",
+      email,
+      options: {
+        emailRedirectTo: APP_URL
+      }
+    });
 
     if (error) {
       throw error;
@@ -291,15 +269,12 @@ async function resendConfirmation() {
       "Solicitud enviada. Revisa tu correo electrónico.";
 
   } catch (error) {
-
     console.error("Error de confirmación:", error);
 
     message.textContent =
-      "No se pudo solicitar el reenvío: " +
-      error.message;
+      "No se pudo solicitar el reenvío: " + error.message;
 
   } finally {
-
     button.disabled = false;
   }
 }
@@ -309,29 +284,24 @@ async function resendConfirmation() {
 // ==========================================
 
 async function saveUserProfile(user) {
-
   if (!user) {
     throw new Error("No se encontró el usuario.");
   }
 
-  const username =
-    user.user_metadata?.username;
-
-  const displayName =
-    user.user_metadata?.display_name;
+  const username = user.user_metadata?.username;
+  const displayName = user.user_metadata?.display_name;
 
   if (!username || !displayName) {
     return;
   }
 
-  const { error } =
-    await supabaseClient.rpc(
-      "set_my_profile",
-      {
-        p_username: username,
-        p_display_name: displayName
-      }
-    );
+  const { error } = await supabaseClient.rpc(
+    "set_my_profile",
+    {
+      p_username: username,
+      p_display_name: displayName
+    }
+  );
 
   if (error) {
     throw error;
@@ -339,63 +309,293 @@ async function saveUserProfile(user) {
 }
 
 // ==========================================
-// 6. PANTALLA DE USUARIO
+// 6. PANTALLA PRINCIPAL DE CHATG9
 // ==========================================
 
 async function renderSignedInScreen(user) {
-
   const app = document.getElementById("app");
 
   const displayName =
-    user.user_metadata?.display_name ||
-    user.email;
+    user.user_metadata?.display_name || "Usuario";
+
+  const username =
+    user.user_metadata?.username || "";
+
+  const initial = displayName
+    .trim()
+    .charAt(0)
+    .toUpperCase() || "U";
 
   app.innerHTML = `
-    <header id="app-header">
-      <h1>ChatG9</h1>
-    </header>
+    <header id="app-header" class="chat-header">
 
-    <main id="app-content">
+      <a href="#" class="chat-brand" aria-label="ChatG9, inicio">
+        <span class="chat-brand-mark">C9</span>
+        <span class="chat-brand-name">ChatG9</span>
+      </a>
 
-      <section class="welcome-screen">
-
-        <h2>¡Bienvenido a ChatG9!</h2>
-
-        <p>
-          Hola, ${escapeHTML(displayName)}
-        </p>
-
-        <p>
-          Tu cuenta está conectada correctamente.
-        </p>
+      <div class="header-actions">
+        <span class="header-status">
+          <span class="status-dot"></span>
+          Conectado
+        </span>
 
         <button
           type="button"
-          id="logout-button">
-          Cerrar sesión
+          class="profile-button"
+          id="profile-button"
+          aria-label="Opciones de cuenta"
+          title="Opciones de cuenta">
+          ${escapeHTML(initial)}
         </button>
+      </div>
+
+    </header>
+
+    <main id="app-content" class="chat-app-content">
+
+      <section class="messenger-layout">
+
+        <aside class="conversation-sidebar">
+
+          <div class="sidebar-heading">
+            <div>
+              <span class="eyebrow">TU ESPACIO</span>
+              <h2>Mensajes</h2>
+            </div>
+
+            <button
+              type="button"
+              class="icon-button"
+              id="new-chat-button"
+              aria-label="Nuevo mensaje"
+              title="Nuevo mensaje">
+              <span aria-hidden="true">＋</span>
+            </button>
+          </div>
+
+          <label class="search-box" for="conversation-search">
+            <span aria-hidden="true">⌕</span>
+            <input
+              type="search"
+              id="conversation-search"
+              placeholder="Buscar conversaciones..."
+              autocomplete="off"
+            >
+          </label>
+
+          <div class="conversation-filter">
+            <button type="button" class="filter-button active">
+              Todos
+            </button>
+            <button
+              type="button"
+              class="filter-button"
+              id="groups-button">
+              Grupos
+            </button>
+          </div>
+
+          <div class="conversation-list" id="conversation-list">
+
+            <div class="empty-conversations">
+              <div class="empty-icon" aria-hidden="true">✉</div>
+              <h3>Tu espacio está listo</h3>
+              <p>
+                Cuando tengas conversaciones, aparecerán aquí.
+              </p>
+            </div>
+
+          </div>
+
+          <div class="sidebar-footer">
+            <div class="current-user-avatar">
+              ${escapeHTML(initial)}
+            </div>
+
+            <div class="current-user-info">
+              <strong>${escapeHTML(displayName)}</strong>
+              <span>
+                ${username ? "@" + escapeHTML(username) : "Mi cuenta"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              class="logout-icon-button"
+              id="logout-button"
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión">
+              ↗
+            </button>
+          </div>
+
+        </aside>
+
+        <section class="chat-welcome-panel">
+
+          <div class="welcome-decoration decoration-one"></div>
+          <div class="welcome-decoration decoration-two"></div>
+
+          <div class="chat-welcome-content">
+
+            <div class="welcome-logo">C9</div>
+
+            <span class="eyebrow">CONECTA. CONVERSA. COMPARTE.</span>
+
+            <h2>Las buenas conversaciones empiezan aquí.</h2>
+
+            <p>
+              Elige una conversación para continuar o inicia
+              una nueva cuando quieras.
+            </p>
+
+            <button
+              type="button"
+              class="primary-action"
+              id="welcome-new-chat">
+              <span aria-hidden="true">＋</span>
+              Nuevo mensaje
+            </button>
+
+          </div>
+
+          <div class="welcome-panel-footer">
+            ChatG9 <span>·</span> Tu espacio para conectar
+          </div>
+
+        </section>
 
       </section>
 
+      <div
+        class="app-notice"
+        id="app-notice"
+        role="status"
+        aria-live="polite">
+      </div>
+
     </main>
+
+    <div class="account-menu" id="account-menu" hidden>
+      <div class="account-menu-heading">
+        <strong>${escapeHTML(displayName)}</strong>
+        <span>${username ? "@" + escapeHTML(username) : "Mi cuenta"}</span>
+      </div>
+
+      <button type="button" id="menu-logout-button">
+        Cerrar sesión
+      </button>
+    </div>
   `;
 
   document
     .getElementById("logout-button")
     .addEventListener("click", handleLogout);
+
+  document
+    .getElementById("menu-logout-button")
+    .addEventListener("click", handleLogout);
+
+  document
+    .getElementById("profile-button")
+    .addEventListener("click", toggleAccountMenu);
+
+  document
+    .getElementById("new-chat-button")
+    .addEventListener("click", showNewChatNotice);
+
+  document
+    .getElementById("welcome-new-chat")
+    .addEventListener("click", showNewChatNotice);
+
+  document
+    .getElementById("groups-button")
+    .addEventListener("click", showGroupsNotice);
+
+  document
+    .getElementById("conversation-search")
+    .addEventListener("input", handleConversationSearch);
 }
 
 // ==========================================
-// 7. CERRAR SESIÓN
+// 7. MENÚ DE CUENTA
+// ==========================================
+
+function toggleAccountMenu() {
+  const menu = document.getElementById("account-menu");
+
+  if (!menu) {
+    return;
+  }
+
+  menu.hidden = !menu.hidden;
+}
+
+// ==========================================
+// 8. AVISOS DE FUNCIONES EN CONSTRUCCIÓN
+// ==========================================
+
+function showAppNotice(message) {
+  const notice = document.getElementById("app-notice");
+
+  if (!notice) {
+    return;
+  }
+
+  notice.textContent = message;
+  notice.classList.add("visible");
+}
+
+function showNewChatNotice() {
+  showAppNotice(
+    "La creación de conversaciones será el siguiente paso de desarrollo."
+  );
+}
+
+function showGroupsNotice() {
+  showAppNotice(
+    "La sección de grupos estará disponible en una próxima etapa."
+  );
+}
+
+// ==========================================
+// 9. BUSCADOR DE CONVERSACIONES
+// ==========================================
+
+function handleConversationSearch(event) {
+  const search = event.target.value.trim();
+  const emptyState = document.querySelector(".empty-conversations");
+
+  if (!emptyState) {
+    return;
+  }
+
+  if (search) {
+    emptyState.querySelector("h3").textContent =
+      "Todavía no hay conversaciones";
+
+    emptyState.querySelector("p").textContent =
+      "Cuando existan conversaciones, podrás buscarlas aquí.";
+  } else {
+    emptyState.querySelector("h3").textContent =
+      "Tu espacio está listo";
+
+    emptyState.querySelector("p").textContent =
+      "Cuando tengas conversaciones, aparecerán aquí.";
+  }
+}
+
+// ==========================================
+// 10. CERRAR SESIÓN
 // ==========================================
 
 async function handleLogout() {
-
-  const { error } =
-    await supabaseClient.auth.signOut();
+  const { error } = await supabaseClient.auth.signOut();
 
   if (error) {
-    alert("No se pudo cerrar sesión: " + error.message);
+    showAppNotice("No se pudo cerrar sesión. Inténtalo de nuevo.");
+    console.error("Error al cerrar sesión:", error);
     return;
   }
 
@@ -403,13 +603,11 @@ async function handleLogout() {
 }
 
 // ==========================================
-// 8. PROTEGER TEXTO HTML
+// 11. PROTEGER TEXTO HTML
 // ==========================================
 
 function escapeHTML(value) {
-
   return String(value).replace(/[&<>"']/g, character => {
-
     const entities = {
       "&": "&amp;",
       "<": "&lt;",
@@ -423,15 +621,13 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 9. INICIAR APLICACIÓN
+// 12. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
-
   const app = document.getElementById("app");
 
   try {
-
     const {
       data: { session },
       error
@@ -442,18 +638,13 @@ async function startApp() {
     }
 
     if (session && session.user) {
-
       await saveUserProfile(session.user);
-
       await renderSignedInScreen(session.user);
-
     } else {
-
       renderAuthScreen("login");
     }
 
   } catch (error) {
-
     console.error("Error al iniciar ChatG9:", error);
 
     app.innerHTML = `
@@ -464,7 +655,9 @@ async function startApp() {
       <main id="app-content">
         <section class="welcome-screen">
           <h2>No se pudo iniciar ChatG9</h2>
-          <p>Comprueba la conexión e inténtalo de nuevo.</p>
+          <p>
+            Comprueba la conexión e inténtalo de nuevo.
+          </p>
         </section>
       </main>
     `;
@@ -472,7 +665,7 @@ async function startApp() {
 }
 
 // ==========================================
-// 10. EJECUTAR
+// 13. EJECUTAR
 // ==========================================
 
 document.addEventListener(
