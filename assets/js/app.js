@@ -4,20 +4,22 @@
 // ==========================================
 
 // ==========================================
-// 1. CONEXIÓN CON SUPABASE
+// 1. CONFIGURACIÓN SUPABASE
 // ==========================================
 
-const SUPABASE_URL = "https://nyyjhskkivkfirjtylgr.supabase.co";
+const SUPABASE_URL =
+  "https://nyyjhskkivkfirjtylgr.supabase.co";
 
-const SUPABASE_KEY = "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGak";
+const SUPABASE_KEY =
+  "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGak";
+
+const APP_URL =
+  "https://gammyg9g.github.io/ChatG9/";
 
 const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
   SUPABASE_KEY
 );
-
-// URL oficial de ChatG9
-const APP_URL = "https://gammyg9g.github.io/ChatG9/";
 
 // ==========================================
 // 2. PANTALLA DE AUTENTICACIÓN
@@ -35,9 +37,11 @@ function renderAuthScreen(mode = "login") {
       <section class="auth-screen">
 
         <h2>Bienvenido a ChatG9</h2>
+
         <p>Conecta. Conversa. Comparte.</p>
 
         <div class="auth-tabs">
+
           <button
             type="button"
             id="login-tab"
@@ -51,6 +55,7 @@ function renderAuthScreen(mode = "login") {
             class="${mode === "register" ? "active" : ""}">
             Crear cuenta
           </button>
+
         </div>
 
         <form id="auth-form">
@@ -95,7 +100,9 @@ function renderAuthScreen(mode = "login") {
             required
           >
 
-          <button type="submit" id="auth-submit">
+          <button
+            type="submit"
+            id="auth-submit">
             ${mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
           </button>
 
@@ -113,7 +120,6 @@ function renderAuthScreen(mode = "login") {
     </main>
   `;
 
-  // Cambiar entre inicio de sesión y registro
   document
     .getElementById("login-tab")
     .addEventListener("click", () => {
@@ -126,12 +132,10 @@ function renderAuthScreen(mode = "login") {
       renderAuthScreen("register");
     });
 
-  // Enviar formulario
   document
     .getElementById("auth-form")
     .addEventListener("submit", handleAuth);
 
-  // Reenviar correo de confirmación
   document
     .getElementById("resend-confirmation")
     .addEventListener("click", resendConfirmation);
@@ -144,21 +148,20 @@ function renderAuthScreen(mode = "login") {
 async function handleAuth(event) {
   event.preventDefault();
 
-  const message = document.getElementById("auth-message");
-  const submitButton = document.getElementById("auth-submit");
+  const message =
+    document.getElementById("auth-message");
 
-  const email = document
-    .getElementById("email")
-    .value
-    .trim();
+  const submitButton =
+    document.getElementById("auth-submit");
 
-  const password = document
-    .getElementById("password")
-    .value;
+  const email =
+    document.getElementById("email").value.trim();
 
-  const isRegister = Boolean(
-    document.getElementById("username")
-  );
+  const password =
+    document.getElementById("password").value;
+
+  const isRegister =
+    Boolean(document.getElementById("username"));
 
   message.textContent = "Procesando...";
   submitButton.disabled = true;
@@ -167,30 +170,29 @@ async function handleAuth(event) {
     let result;
 
     if (isRegister) {
-      const displayName = document
-        .getElementById("display-name")
-        .value
-        .trim();
 
-      const username = document
-        .getElementById("username")
-        .value
-        .trim()
-        .toLowerCase();
+      const displayName =
+        document.getElementById("display-name").value.trim();
+
+      const username =
+        document.getElementById("username")
+          .value.trim().toLowerCase();
 
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
         throw new Error(
-          "El nombre de usuario debe tener entre 3 y 20 caracteres. Solo letras, números y guion bajo."
+          "El usuario debe tener entre 3 y 20 caracteres."
         );
       }
 
-      if (displayName.length < 1 || displayName.length > 40) {
+      if (
+        displayName.length < 1 ||
+        displayName.length > 40
+      ) {
         throw new Error(
-          "El nombre para mostrar debe tener entre 1 y 40 caracteres."
+          "El nombre debe tener entre 1 y 40 caracteres."
         );
       }
 
-      // Crear cuenta
       result = await supabaseClient.auth.signUp({
         email,
         password,
@@ -212,11 +214,11 @@ async function handleAuth(event) {
         await renderSignedInScreen(result.data.user);
       } else {
         message.textContent =
-          "Cuenta creada. Revisa tu correo y confirma tu dirección antes de iniciar sesión.";
+          "Cuenta creada. Revisa tu correo para confirmar tu dirección.";
       }
 
     } else {
-      // Iniciar sesión
+
       result = await supabaseClient.auth.signInWithPassword({
         email,
         password
@@ -231,12 +233,17 @@ async function handleAuth(event) {
     }
 
   } catch (error) {
+
     message.textContent =
-      error.message || "Ocurrió un error. Inténtalo de nuevo.";
+      error.message || "Ocurrió un error.";
 
   } finally {
-    if (document.getElementById("auth-submit")) {
-      document.getElementById("auth-submit").disabled = false;
+
+    const button =
+      document.getElementById("auth-submit");
+
+    if (button) {
+      button.disabled = false;
     }
   }
 }
@@ -246,30 +253,35 @@ async function handleAuth(event) {
 // ==========================================
 
 async function resendConfirmation() {
-  const emailInput = document.getElementById("email");
-  const message = document.getElementById("auth-message");
-  const resendButton = document.getElementById("resend-confirmation");
 
-  const email = emailInput.value.trim();
+  const email =
+    document.getElementById("email").value.trim();
+
+  const message =
+    document.getElementById("auth-message");
+
+  const button =
+    document.getElementById("resend-confirmation");
 
   if (!email) {
     message.textContent =
       "Escribe primero tu correo electrónico.";
-
     return;
   }
 
+  button.disabled = true;
   message.textContent = "Solicitando reenvío...";
-  resendButton.disabled = true;
 
   try {
-    const { error } = await supabaseClient.auth.resend({
-      type: "signup",
-      email,
-      options: {
-        emailRedirectTo: APP_URL
-      }
-    });
+
+    const { error } =
+      await supabaseClient.auth.resend({
+        type: "signup",
+        email,
+        options: {
+          emailRedirectTo: APP_URL
+        }
+      });
 
     if (error) {
       throw error;
@@ -279,39 +291,47 @@ async function resendConfirmation() {
       "Solicitud enviada. Revisa tu correo electrónico.";
 
   } catch (error) {
+
+    console.error("Error de confirmación:", error);
+
     message.textContent =
-      "No se pudo solicitar el reenvío: " + error.message;
+      "No se pudo solicitar el reenvío: " +
+      error.message;
 
   } finally {
-    resendButton.disabled = false;
+
+    button.disabled = false;
   }
 }
 
 // ==========================================
-// 5. GUARDAR PERFIL DEL USUARIO
+// 5. GUARDAR PERFIL
 // ==========================================
 
 async function saveUserProfile(user) {
+
   if (!user) {
     throw new Error("No se encontró el usuario.");
   }
 
-  const username = user.user_metadata?.username;
-  const displayName = user.user_metadata?.display_name;
+  const username =
+    user.user_metadata?.username;
 
-  // Si el usuario no tiene datos de perfil,
-  // no intentamos sobrescribirlos.
+  const displayName =
+    user.user_metadata?.display_name;
+
   if (!username || !displayName) {
     return;
   }
 
-  const { error } = await supabaseClient.rpc(
-    "set_my_profile",
-    {
-      p_username: username,
-      p_display_name: displayName
-    }
-  );
+  const { error } =
+    await supabaseClient.rpc(
+      "set_my_profile",
+      {
+        p_username: username,
+        p_display_name: displayName
+      }
+    );
 
   if (error) {
     throw error;
@@ -319,10 +339,11 @@ async function saveUserProfile(user) {
 }
 
 // ==========================================
-// 6. PANTALLA DESPUÉS DE INICIAR SESIÓN
+// 6. PANTALLA DE USUARIO
 // ==========================================
 
 async function renderSignedInScreen(user) {
+
   const app = document.getElementById("app");
 
   const displayName =
@@ -335,6 +356,7 @@ async function renderSignedInScreen(user) {
     </header>
 
     <main id="app-content">
+
       <section class="welcome-screen">
 
         <h2>¡Bienvenido a ChatG9!</h2>
@@ -354,6 +376,7 @@ async function renderSignedInScreen(user) {
         </button>
 
       </section>
+
     </main>
   `;
 
@@ -367,10 +390,12 @@ async function renderSignedInScreen(user) {
 // ==========================================
 
 async function handleLogout() {
-  const { error } = await supabaseClient.auth.signOut();
+
+  const { error } =
+    await supabaseClient.auth.signOut();
 
   if (error) {
-    alert("No se pudo cerrar la sesión: " + error.message);
+    alert("No se pudo cerrar sesión: " + error.message);
     return;
   }
 
@@ -382,7 +407,9 @@ async function handleLogout() {
 // ==========================================
 
 function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, (character) => {
+
+  return String(value).replace(/[&<>"']/g, character => {
+
     const entities = {
       "&": "&amp;",
       "<": "&lt;",
@@ -396,13 +423,15 @@ function escapeHTML(value) {
 }
 
 // ==========================================
-// 9. INICIAR CHATG9
+// 9. INICIAR APLICACIÓN
 // ==========================================
 
 async function startApp() {
+
   const app = document.getElementById("app");
 
   try {
+
     const {
       data: { session },
       error
@@ -413,13 +442,18 @@ async function startApp() {
     }
 
     if (session && session.user) {
+
       await saveUserProfile(session.user);
+
       await renderSignedInScreen(session.user);
+
     } else {
+
       renderAuthScreen("login");
     }
 
   } catch (error) {
+
     console.error("Error al iniciar ChatG9:", error);
 
     app.innerHTML = `
@@ -430,7 +464,7 @@ async function startApp() {
       <main id="app-content">
         <section class="welcome-screen">
           <h2>No se pudo iniciar ChatG9</h2>
-          <p>Comprueba tu conexión e inténtalo de nuevo.</p>
+          <p>Comprueba la conexión e inténtalo de nuevo.</p>
         </section>
       </main>
     `;
@@ -438,7 +472,10 @@ async function startApp() {
 }
 
 // ==========================================
-// 10. EJECUTAR APLICACIÓN
+// 10. EJECUTAR
 // ==========================================
 
-document.addEventListener("DOMContentLoaded", startApp);
+document.addEventListener(
+  "DOMContentLoaded",
+  startApp
+);
