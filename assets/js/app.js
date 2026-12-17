@@ -11,7 +11,7 @@ const SUPABASE_URL =
   "https://nyyjhskkivkfirjtylgr.supabase.co";
 
 const SUPABASE_KEY =
-  "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGakS";
+  "sb_publishable_YqeutAXkGaODhCuS1WghEA_5zagGak";
 
 const APP_URL =
   "https://gammyg9g.github.io/ChatG9/";
