@@ -5,24 +5,42 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
+  <!-- Configuración visual -->
   <meta name="theme-color" content="#7952C7">
   <meta name="description" content="ChatG9: Conecta. Conversa. Comparte.">
 
   <title>ChatG9</title>
 
+  <!-- Iconos -->
+  <link rel="icon" type="image/png" href="/ChatG9/icons/icono.png">
+  <link rel="apple-touch-icon" href="/ChatG9/icons/icon-192.png">
+
+  <!-- Configuración PWA -->
+  <link rel="manifest" href="/ChatG9/manifest.json">
+
+  <!-- Estilos -->
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 
 <body>
 
   <div id="app">
+
     <header id="app-header">
-      <h1>ChatG9</h1>
+      <h1 style="display:flex; align-items:center; gap:10px;">
+        <img
+          src="/ChatG9/icons/icono.png"
+          alt=""
+          style="width:42px; height:42px; object-fit:contain;"
+        >
+        ChatG9
+      </h1>
     </header>
 
     <main id="app-content">
       <!-- Aquí aparecerá la aplicación -->
     </main>
+
   </div>
 
   <!-- Biblioteca de Supabase -->
@@ -30,6 +48,19 @@
 
   <!-- Código de ChatG9 -->
   <script src="assets/js/app.js"></script>
+
+  <!-- Registro del Service Worker -->
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register(
+          "/ChatG9/service-worker.js"
+        ).catch((error) => {
+          console.error("Error al registrar el Service Worker:", error);
+        });
+      });
+    }
+  </script>
 
 </body>
 </html>
