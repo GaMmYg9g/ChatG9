@@ -1499,3 +1499,22 @@ textarea:focus-visible {
 .conversation-unread-badge {
   white-space: nowrap;
 }
+
+/* Contador general de mensajes sin leer */
+.global-unread-badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(121, 82, 199, .25);
+}
