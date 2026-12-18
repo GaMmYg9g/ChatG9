@@ -1,0 +1,33 @@
+{
+  "id": "/ChatG9/",
+  "name": "ChatG9",
+  "short_name": "ChatG9",
+  "description": "Conecta. Conversa. Comparte.",
+  "lang": "es",
+  "start_url": "/ChatG9/",
+  "scope": "/ChatG9/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#7952C7",
+  "icons": [
+    {
+      "src": "/ChatG9/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ChatG9/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ChatG9/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
