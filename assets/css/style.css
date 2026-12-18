@@ -1474,3 +1474,31 @@ textarea:focus-visible {
     font-size: 12px;
   }
 }
+
+
+/* ==========================================
+   25. CONTADOR DE MENSAJES NO LEÍDOS
+   ========================================== */
+
+.unread-badge {
+  min-width: 21px;
+  height: 21px;
+  padding: 0 6px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #FFFFFF !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(121, 82, 199, .25);
+}
+
+/* Contadores con dos o más cifras */
+.unread-badge[data-count="many"] {
+  min-width: 23px;
+  border-radius: 12px;
+}
